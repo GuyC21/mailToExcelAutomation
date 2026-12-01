@@ -75,8 +75,19 @@ def test_expired_token_is_rejected(client):
     assert "פג תוקף" in response.json()["detail"]
 
 
-def test_pending_user_is_blocked_from_backoffice_but_can_inspect_me(client):
-    """A registered user in PENDING status cannot access backoffice routes but can query /api/auth/me."""
+def test_pending_user_is_blocked_from_backoffice_but_can_inspect_me(client: TestClient) -> None:
+    """Verify subsequent registrants start in PENDING status once an admin exists.
+
+    Args:
+        client: FastAPI ``TestClient`` fixture with isolated SQLite DB and JWT secret.
+    """
+    # Claim bootstrap admin first so subsequent non-admin callers enter PENDING approval flow.
+    admin_token = make_jwt("admin-bootstrap-001", "admin@billingstream.local", full_name="מנהל ראשי")
+    admin_me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {admin_token}"})
+    assert admin_me.status_code == 200
+    assert admin_me.json()["role"] == "ADMIN"
+    assert admin_me.json()["status"] == "APPROVED"
+
     user_id = "user-pending-123"
     token = make_jwt(user_id, "pending@example.com", full_name="ישראל הממתין")
 

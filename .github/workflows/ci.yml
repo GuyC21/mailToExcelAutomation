@@ -37,7 +37,7 @@ jobs:
 
       - name: Run pytest suite
         working-directory: backend
-        run: pytest -v
+        run: python -m pytest -v
 
   frontend-checks:
     name: Frontend Lint & Build
