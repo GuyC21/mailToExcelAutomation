@@ -1,7 +1,8 @@
 """Async SQLAlchemy engine, session factory and FastAPI session dependency.
 
-Adapts automatically between asyncpg (standard in Docker/Linux) and psycopg (standard
-on Windows hosts) to provide zero-friction local execution without installing extra drivers.
+Normalizes platform connection strings (Render/Supabase ``postgres://`` or
+``postgresql://``), preserves TLS enforcement, and adapts automatically between
+``asyncpg`` (Linux/Docker/Render) and ``psycopg`` (Windows hosts).
 """
 from collections.abc import AsyncGenerator
 
@@ -9,22 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import declarative_base
 
 from config import get_settings
+from db_url import build_async_engine_config
 
 _settings = get_settings()
+_engine_cfg = build_async_engine_config(
+    _settings.database_url,
+    ssl_mode_override=_settings.db_ssl_mode,
+)
 
-_db_url = _settings.database_url
-# Self-healing PostgreSQL driver selection: use asyncpg in Linux/Docker, fallback to psycopg if on Windows host
-if _db_url.startswith("postgresql+asyncpg://"):
-    try:
-        import asyncpg  # noqa: F401
-    except ImportError:
-        try:
-            import psycopg  # noqa: F401
-            _db_url = _db_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        except ImportError:
-            pass
-
-engine = create_async_engine(_db_url, echo=_settings.sql_echo)
+engine = create_async_engine(
+    _engine_cfg.url,
+    echo=_settings.sql_echo,
+    connect_args=_engine_cfg.connect_args,
+    **_engine_cfg.pool_kwargs,
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 Base = declarative_base()

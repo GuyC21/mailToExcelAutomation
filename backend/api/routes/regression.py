@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.dependencies.auth import require_admin
 from api.dependencies.byok import BYOKCredentials, get_byok_credentials
 from api.rate_limit import RateLimiter
 from api.uploads import MB, read_upload_or_413
@@ -28,6 +29,7 @@ from config import get_settings
 from database import get_db
 from models.prompt import PromptVersion
 from models.regression import RegressionRun
+from models.user import UserProfile
 from repositories import prompt_repository as prompt_repo
 from repositories import regression_repository as regression_repo
 from schemas.extraction import DocumentExtraction
@@ -346,7 +348,16 @@ async def get_case_document_file(case_name: str) -> FileResponse:
         raise HTTPException(status_code=404, detail=str(error)) from error
     # Inline: this endpoint backs the side-by-side preview (<iframe>/<img>);
     # "attachment" would make browsers download the file instead.
-    return FileResponse(path, media_type=mime_type, filename=path.name, content_disposition_type="inline")
+    return FileResponse(
+        path,
+        media_type=mime_type,
+        filename=path.name,
+        content_disposition_type="inline",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.post("/cases", response_model=RegressionCaseSaveResult)
@@ -406,17 +417,26 @@ async def save_case(
 
 
 @router.delete("/cases/{case_name}", response_model=RegressionCaseDeleteResult)
-async def delete_case(case_name: str) -> RegressionCaseDeleteResult:
+async def delete_case(
+    case_name: str,
+    _admin: UserProfile = Depends(require_admin),
+) -> RegressionCaseDeleteResult:
     """Removes a labeled case (document + ground truth) from the suite.
+
+    Restricted strictly to administrators (``UserRole.ADMIN`` via
+    ``require_admin``) and removes the case from both local suite storage and
+    private Supabase Storage so deleted cases do not reappear across restarts.
 
     Args:
         case_name (str): The case's file stem.
+        _admin (UserProfile): Verified administrator identity from auth dependency.
 
     Returns:
         RegressionCaseDeleteResult: Always ``{"success": true}`` on success.
 
     Raises:
-        HTTPException: If the name is unusable (400) or no such case exists (404).
+        HTTPException: 401/403 if caller lacks admin privileges, 400 if the name
+            is unusable, or 404 if no such case exists.
     """
     try:
         removed = await asyncio.to_thread(delete_labeled_case, case_name)

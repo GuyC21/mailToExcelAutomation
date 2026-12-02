@@ -1,18 +1,17 @@
-"""Safe persistence of incoming documents.
+"""Safe validation and persistence facade for incoming documents.
 
-Untrusted filenames are never used as paths: files are stored under a random
-prefix inside a dated inbox folder, and the content type is verified from the
-file's magic bytes rather than trusted from the client.
+Untrusted filenames are never used as paths: files are validated against
+magic bytes before delegating storage to the configured strategy
+(:class:`LocalDocumentStorage` or :class:`SupabaseDocumentStorage`).
 """
 import os
 import re
-import uuid
-from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
-from typing import Optional
+from typing import ContextManager, Optional
 
 from config import get_settings
+from services.storage import get_storage_backend
+from services.storage.base import StoredDocument
+from services.storage.local_storage import LocalDocumentStorage
 
 # extension -> (mime type, magic-byte prefix check)
 _SUPPORTED = {
@@ -29,27 +28,17 @@ class UnsupportedDocumentError(ValueError):
     """The file is not a supported, well-formed document (HTTP 400/415)."""
 
 
-@dataclass
-class StoredDocument:
-    """A document saved in the inbox."""
-
-    original_filename: str
-    stored_path: str
-    mime_type: str
-    size_bytes: int
-
-
 def safe_filename(filename: Optional[str]) -> str:
     """Strips directories and unsafe characters; keeps Hebrew letters.
 
-    Security measure: Prevents directory traversal attacks and sanitizes 
-    untrusted user input before writing to the filesystem.
+    Security measure: Prevents directory traversal attacks and sanitizes
+    untrusted user input before writing to storage or rendering headers.
 
     Args:
-        filename (Optional[str]): The original filename provided by the client.
+        filename: The original filename provided by the client.
 
     Returns:
-        str: A sanitized, safe filename string.
+        A sanitized, safe filename string.
     """
     base = os.path.basename((filename or "").replace("\\", "/")).strip()
     cleaned = _UNSAFE_CHARS.sub("_", base).strip(". ")
@@ -57,7 +46,7 @@ def safe_filename(filename: Optional[str]) -> str:
 
 
 def detect_document_type(filename: str, content: bytes) -> Optional[str]:
-    """Returns the MIME type if the file is a supported document, else None."""
+    """Returns the MIME type if the file is a supported document, else ``None``."""
     extension = os.path.splitext(filename.lower())[1]
     spec = _SUPPORTED.get(extension)
     if spec and spec[1](content[:16]):
@@ -66,21 +55,20 @@ def detect_document_type(filename: str, content: bytes) -> Optional[str]:
 
 
 def store_document(filename: str, content: bytes) -> StoredDocument:
-    """Validates and saves a document to ``<inbox>/<date>/<uuid>_<name>``.
+    """Validates and saves a document using the configured storage backend.
 
-    We isolate files by date to prevent directories from getting too large and 
-    prepend UUIDs to prevent filename collisions. It verifies mime-type against 
-    magic bytes rather than trusting the client's extension for security.
+    Verifies non-empty payload, upload size cap, and magic-byte MIME signature
+    before delegating persistence to local disk or private Supabase Storage.
 
     Args:
-        filename (str): The untrusted original filename.
-        content (bytes): The raw file data.
+        filename: The untrusted original filename.
+        content: The raw file bytes.
 
     Returns:
-        StoredDocument: Metadata describing the successfully stored document.
+        Metadata describing the successfully stored document.
 
     Raises:
-        UnsupportedDocumentError: For empty, oversized, or unsupported file formats.
+        UnsupportedDocumentError: For empty, oversized, or unsupported files.
     """
     settings = get_settings()
     name = safe_filename(filename)
@@ -91,52 +79,65 @@ def store_document(filename: str, content: bytes) -> StoredDocument:
     mime_type = detect_document_type(name, content)
     if not mime_type:
         raise UnsupportedDocumentError(f"הקובץ '{name}' אינו PDF או תמונה נתמכת")
-    folder = os.path.join(settings.inbox_dir, datetime.now().strftime("%Y-%m-%d"))
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"{uuid.uuid4().hex[:12]}_{name}")
-    with open(path, "wb") as handle:
-        handle.write(content)
-    return StoredDocument(original_filename=name, stored_path=path, mime_type=mime_type, size_bytes=len(content))
+    return get_storage_backend().save(name, content, mime_type)
 
 
 def resolve_inbox_file(stored_path: Optional[str]) -> Optional[str]:
     """Resolves a stored document path and verifies it exists inside ``inbox_dir``.
 
     Prevents directory traversal or arbitrary local file read if a stored path
-    points outside the configured inbox directory, and avoids 500 errors when
-    the underlying file has already been removed from disk.
+    points outside the configured inbox directory, and returns ``None`` for
+    missing files or remote ``supabase://`` URIs.
 
     Args:
-        stored_path: Persisted file path recorded on ``DocumentIngestion``.
+        stored_path: Persisted file path or URI recorded on ``DocumentIngestion``.
 
     Returns:
         The resolved absolute file path if safe and present, otherwise ``None``.
     """
+    return LocalDocumentStorage().resolve_local_path(stored_path)
+
+
+def read_stored_document(stored_path: Optional[str]) -> Optional[bytes]:
+    """Reads raw document bytes from the configured storage backend.
+
+    Args:
+        stored_path: Persisted file path or ``supabase://`` URI.
+
+    Returns:
+        Document bytes if present and authorized, otherwise ``None``.
+    """
     if not stored_path:
         return None
-    inbox_root = Path(get_settings().inbox_dir).resolve()
-    try:
-        candidate = Path(stored_path).resolve()
-        candidate.relative_to(inbox_root)
-    except (OSError, ValueError):
-        return None
-    return str(candidate) if candidate.is_file() else None
+    return get_storage_backend().read_bytes(stored_path)
 
 
 def delete_stored_document(stored_path: Optional[str]) -> bool:
-    """Safely removes a physical document file inside ``inbox_dir``.
+    """Safely removes a document from local inbox or remote storage.
 
     Args:
-        stored_path: Persisted file path recorded on ``DocumentIngestion``.
+        stored_path: Persisted file path or URI recorded on ``DocumentIngestion``.
 
     Returns:
-        ``True`` if a file was removed, ``False`` if absent or outside ``inbox_dir``.
+        ``True`` if a stored object was removed, ``False`` if absent or invalid.
     """
-    safe_path = resolve_inbox_file(stored_path)
-    if not safe_path:
+    if not stored_path:
         return False
-    try:
-        os.remove(safe_path)
-        return True
-    except FileNotFoundError:
-        return False
+    return get_storage_backend().delete(stored_path)
+
+
+def extraction_file_context(stored: StoredDocument, content: bytes) -> ContextManager[str]:
+    """Returns a context manager yielding a local path for AI extraction.
+
+    Args:
+        stored: Storage metadata returned by :func:`store_document`.
+        content: Raw validated document bytes.
+
+    Returns:
+        Context manager yielding a readable local filesystem path.
+    """
+    return get_storage_backend().local_path_for_extraction(
+        stored.stored_path,
+        content,
+        stored.original_filename,
+    )

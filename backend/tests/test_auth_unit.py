@@ -205,6 +205,89 @@ def test_approve_user_service_workflow():
     asyncio.run(_test())
 
 
+def test_unconfigured_auth_fails_closed_with_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rejects Backoffice callers with HTTP 503 when no auth provider or key is configured.
+
+    Args:
+        monkeypatch: Pytest fixture used to override cached runtime settings safely.
+    """
+    settings = get_settings()
+    monkeypatch.setattr(settings, "supabase_jwt_secret", "")
+    monkeypatch.setattr(settings, "supabase_url", "")
+    monkeypatch.setattr(settings, "backoffice_api_key", "")
+    monkeypatch.setattr(settings, "auth_disabled_for_tests", False)
+
+    async def _test() -> None:
+        mock_db = AsyncMock()
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user(
+                authorization=None,
+                x_api_key=None,
+                token=None,
+                api_key=None,
+                db=mock_db,
+            )
+        assert exc_info.value.status_code == 503
+
+    asyncio.run(_test())
+
+
+def test_valid_backoffice_api_key_authenticates_headless_caller(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Authenticates headless API callers presenting a matching X-API-Key header.
+
+    Args:
+        monkeypatch: Pytest fixture used to inject a test ``BACKOFFICE_API_KEY``.
+    """
+    settings = get_settings()
+    monkeypatch.setattr(settings, "backoffice_api_key", "headless-test-secret-key")
+
+    async def _test() -> None:
+        mock_db = AsyncMock()
+        user = await get_current_user(
+            authorization=None,
+            x_api_key="headless-test-secret-key",
+            token=None,
+            api_key=None,
+            db=mock_db,
+        )
+        assert user.id == "system-api-key"
+        assert user.role == UserRole.ADMIN
+        assert user.status == UserStatus.APPROVED
+
+    asyncio.run(_test())
+
+
+def test_invalid_backoffice_api_key_without_jwt_raises_401(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rejects requests with an invalid X-API-Key and no Bearer JWT using HTTP 401.
+
+    Args:
+        monkeypatch: Pytest fixture used to configure API-key-only server settings.
+    """
+    settings = get_settings()
+    monkeypatch.setattr(settings, "supabase_jwt_secret", "")
+    monkeypatch.setattr(settings, "supabase_url", "")
+    monkeypatch.setattr(settings, "backoffice_api_key", "headless-test-secret-key")
+    monkeypatch.setattr(settings, "auth_disabled_for_tests", False)
+
+    async def _test() -> None:
+        mock_db = AsyncMock()
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user(
+                authorization=None,
+                x_api_key="wrong-key",
+                token=None,
+                api_key=None,
+                db=mock_db,
+            )
+        assert exc_info.value.status_code == 401
+
+    asyncio.run(_test())
+
+
 if __name__ == "__main__":
     get_settings().supabase_jwt_secret = TEST_SECRET
     get_settings().initial_admin_email = "admin@billingstream.local"

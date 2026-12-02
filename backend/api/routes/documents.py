@@ -8,8 +8,9 @@ from datetime import datetime, timezone
 import logging
 from typing import Any, Dict, List, Optional
 import asyncio
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +23,7 @@ from repositories import ingestion_repository as ingestion_repo
 from schemas.document import DocumentUpdateRequest
 from schemas.extraction import DocumentExtraction
 from services.extraction.providers.base import short_error
-from services.file_storage import delete_stored_document, resolve_inbox_file
+from services.file_storage import delete_stored_document, read_stored_document, resolve_inbox_file
 from services.validation.business_rules import (
     STATUS_FAILED,
     STATUS_NEEDS_REVIEW,
@@ -35,6 +36,10 @@ from services.excel_sync import sync_pending, get_excel_repository
 logger = logging.getLogger(__name__)
 router = APIRouter()
 _EDITABLE_STATUSES = {STATUS_VALID, STATUS_NEEDS_REVIEW, STATUS_FAILED}
+_PREVIEW_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, no-store",
+}
 
 
 def _serialize_user_identity(user: Optional[UserProfile], user_id: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -104,18 +109,22 @@ async def list_documents(
 
 
 @router.get("/{id}/file", summary="Serve physical document for preview")
-async def get_document_file(id: int, db: AsyncSession = Depends(get_db)) -> FileResponse:
-    """Serves the physical invoice file for in-browser preview or iframe rendering.
+async def get_document_file(id: int, db: AsyncSession = Depends(get_db)) -> Response:
+    """Serves the stored invoice file for in-browser preview or iframe rendering.
+
+    Supports both local disk files and private Supabase Storage objects while
+    enforcing ``X-Content-Type-Options: nosniff``, ``Cache-Control: private,
+    no-store``, and RFC 5987 UTF-8 ``Content-Disposition`` headers.
 
     Args:
         id: Ingestion ID of the document.
         db: Active asynchronous database session.
 
     Returns:
-        FileResponse streaming the stored document bytes inline.
+        ``FileResponse`` or ``Response`` streaming the stored document bytes inline.
 
     Raises:
-        HTTPException: 404 if the document record or physical file is missing.
+        HTTPException: 404 if the document record or stored file is missing.
     """
     record = await ingestion_repo.get_document_by_id(db, id)
 
@@ -123,14 +132,29 @@ async def get_document_file(id: int, db: AsyncSession = Depends(get_db)) -> File
         raise HTTPException(status_code=404, detail="Document file not found")
 
     safe_path = await asyncio.to_thread(resolve_inbox_file, record.stored_path)
-    if not safe_path:
+    if safe_path:
+        return FileResponse(
+            safe_path,
+            media_type=record.content_type,
+            filename=record.original_filename,
+            content_disposition_type="inline",
+            headers=_PREVIEW_SECURITY_HEADERS,
+        )
+
+    raw_bytes = await asyncio.to_thread(read_stored_document, record.stored_path)
+    if raw_bytes is None:
         raise HTTPException(status_code=404, detail="Document file not found")
 
-    return FileResponse(
-        safe_path,
-        media_type=record.content_type,
-        filename=record.original_filename,
-        content_disposition_type="inline",
+    clean_name = (record.original_filename or "document").replace("\r", "").replace("\n", "").replace('"', "")
+    encoded_name = quote(clean_name, safe="")
+    headers = {
+        **_PREVIEW_SECURITY_HEADERS,
+        "Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}",
+    }
+    return Response(
+        content=raw_bytes,
+        media_type=record.content_type or "application/octet-stream",
+        headers=headers,
     )
 
 

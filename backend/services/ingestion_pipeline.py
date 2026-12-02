@@ -24,7 +24,13 @@ from schemas.email_payload import InboundEmailPayload
 from schemas.ingestion import ExcelWriteResult, IngestionResult
 from services.excel_sync import sync_pending
 from services.extraction.extractor import DocumentExtractor
-from services.file_storage import UnsupportedDocumentError, detect_document_type, safe_filename, store_document
+from services.file_storage import (
+    UnsupportedDocumentError,
+    detect_document_type,
+    extraction_file_context,
+    safe_filename,
+    store_document,
+)
 from services.validation.business_rules import STATUS_FAILED, derive_status, validate_document
 
 logger = logging.getLogger(__name__)
@@ -112,7 +118,10 @@ async def ingest_document(db: AsyncSession, *, filename: str, content: bytes, ch
 
     # ── Stage 2: Post-LLM — extract, validate, finalize ────────────────
     try:
-        outcome = await active_extractor.extract(prompt.content, stored.stored_path, stored.mime_type)
+        with extraction_file_context(stored, content) as local_extract_path:
+            outcome = await active_extractor.extract(
+                prompt.content, local_extract_path, stored.mime_type
+            )
     except Exception as exc:
         # Crash guard: mark the record as failed so it doesn't stay PROCESSING forever
         record.status = STATUS_FAILED

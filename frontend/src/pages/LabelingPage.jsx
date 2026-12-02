@@ -3,6 +3,7 @@ import CaseList from '../components/labeling/CaseList';
 import DocumentPreview from '../components/labeling/DocumentPreview';
 import LabelForm from '../components/labeling/LabelForm';
 import ConfirmModal from '../components/ConfirmModal';
+import { useAuth } from '../hooks/useAuth';
 import { useRegressionCases } from '../hooks/useRegressionCases';
 
 /**
@@ -13,6 +14,7 @@ import { useRegressionCases } from '../hooks/useRegressionCases';
  * @returns {JSX.Element}
  */
 export default function LabelingPage() {
+  const { isAdmin } = useAuth();
   const { cases, error, refresh, loadCase, saveCase, deleteCase, documentUrl } = useRegressionCases();
   const [selectedName, setSelectedName] = useState(null);
   const [caseName, setCaseName] = useState('');
@@ -79,7 +81,7 @@ export default function LabelingPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!caseToDelete) return;
+    if (!caseToDelete || !isAdmin) return;
     const name = caseToDelete;
     setCaseToDelete(null);
     try {
@@ -108,7 +110,14 @@ export default function LabelingPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-3 order-2 lg:order-1">
-          <CaseList cases={cases} selectedName={selectedName} onSelect={openCase} onNew={startNewCase} onDelete={setCaseToDelete} />
+          <CaseList
+            cases={cases}
+            selectedName={selectedName}
+            onSelect={openCase}
+            onNew={startNewCase}
+            onDelete={setCaseToDelete}
+            canDelete={isAdmin}
+          />
         </div>
 
         <div className="lg:col-span-4 order-1 lg:order-2">

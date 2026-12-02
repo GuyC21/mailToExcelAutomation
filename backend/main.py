@@ -32,6 +32,7 @@ from config import get_settings
 from database import Base, async_session, engine
 from services.excel_sync import sync_pending
 from services.ingestion_pipeline import get_extractor
+from services.regression.seeder import initialize_storage_and_suite
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("billingstream")
@@ -76,6 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     from scripts.seed import seed_db
     await seed_db()
+    await initialize_storage_and_suite()
 
     async with async_session() as db:
         # Creates / validates the workbook (rebuilding it from the DB if it is
@@ -105,8 +107,16 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-API-Key",
+        "X-Inbound-Token",
+        "X-Gemini-API-Key",
+        "X-OpenAI-API-Key",
+        "Accept",
+    ],
 )
 
 # Authentication & Admin routes (profile sync, status inspection, admin user approvals)

@@ -1,18 +1,114 @@
-# BillingStream AI Automation & Backoffice
+# BillingStream AI — Automated Invoice Ingestion & Financial Control
 
-This system automatically ingests incoming emails containing Hebrew reconciliation forms, extracts structured data via AI, maintains an Excel source of truth, and provides a Backoffice UI for finance personnel to manage prompts and test extractions.
+[![CI](https://github.com/GuyC21/mailToExcelAutomation/actions/workflows/ci.yml/badge.svg)](https://github.com/GuyC21/mailToExcelAutomation/actions/workflows/ci.yml)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL 15](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-## Quick Start (One-Liner Execution)
+**BillingStream AI** is a full-stack financial automation platform that ingests supplier emails containing Hebrew reconciliation forms and invoices, transcribes structured billing data using multimodal LLMs, deterministically audits every line item and VAT calculation in code, maintains an authoritative PostgreSQL audit ledger, and projects validated records into a locked, RTL-formatted Excel master workbook (`BillingStream_Master.xlsx`).
 
-Ensure you have Docker and Docker Compose installed.
+## Key Capabilities
 
-1. Clone this repository.
-2. (Optional) Copy `.env.example` to `.env` and configure your API keys. If no key is provided, the API uses a local mock extraction mode.
-3. Run the following command from the root directory:
+- **Multi-Format Inbound Email Pipeline** — Idempotent, size-bounded webhook ingestion (`multipart/form-data`, base64 JSON, and raw `.eml`) with automated attachment filtering and duplicate-delivery protection.
+- **System Envelope + Deterministic Financial Validation** — Hardcoded JSON schema and anti-hallucination envelope separated from finance-editable business prompts; LLMs transcribe amounts verbatim while deterministic rules catch arithmetic, VAT, and missing-field errors.
+- **Strict Separation of Interactive UI vs. Production Webhooks** — Interactive Sandbox and Regression runs execute exclusively with ephemeral browser-session **BYOK** (`sessionStorage`) or offline `MockProvider`, while automated inbound webhooks use the server-side fallback chain (`Gemini` → `OpenAI` → `Mock`).
+- **Atomic RTL Excel Projection** — Database-authoritative workbook sync (`מסמכים` and `שורות חיוב` sheets) with file-lock retry persistence, database-identity stamping, automatic archiving of orphan/legacy workbooks, and formula-injection protection.
+- **Prompt Regression Suite & A/B Diffing** — Field-typed scoring (Levenshtein text, exact identifiers, tolerance-bounded money, greedy line-item matching), persisted run history, side-by-side A/B prompt comparisons, and a UI ground-truth labeling workflow (`תיוג`).
+- **Fail-Closed Zero-Trust Access Control** — Endpoints return HTTP `503` when unconfigured; interactive Backoffice routes enforce verified Supabase JWTs with admin approval (`PENDING` → `APPROVED` / `REJECTED` / `SUSPENDED`) and RBAC, while headless scripts/webhooks authenticate via dedicated API tokens.
 
-```bash
-docker compose up --build
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Interactive Backoffice UI (React 19 + Vite, Hebrew RTL)"]
+        User["Finance / Admin User"]
+        BYOK["Browser sessionStorage BYOK or MockProvider"]
+    end
+
+    subgraph External["Automated Mail & Headless Callers"]
+        Webhook["Inbound Email Webhook / Swagger / CLI"]
+    end
+
+    subgraph Gate["Fail-Closed Auth Boundary (HTTP 503 if unconfigured)"]
+        SupabaseAuth["Supabase JWT + Admin Approval RBAC"]
+        TokenAuth["X-Inbound-Token / X-API-Key"]
+    end
+
+    subgraph Core["FastAPI Domain & AI Pipeline"]
+        Sandbox["Sandbox & Regression (BYOK / Mock only)"]
+        Ingest["Email Ingestion (Server Gemini -> OpenAI -> Mock)"]
+        Envelope["System Envelope + Business Prompt"]
+        Validator["Deterministic Business-Rules Validator"]
+    end
+
+    subgraph Storage["Authoritative Ledger & Projections"]
+        PG["PostgreSQL 15 (Audit Trail & Run History)"]
+        Excel["Locked Atomic RTL Excel (BillingStream_Master.xlsx)"]
+        Suite["Regression Suite & Labeling (data/regression_suite)"]
+    end
+
+    User --> SupabaseAuth
+    BYOK --> Sandbox
+    SupabaseAuth --> Sandbox
+    Webhook --> TokenAuth
+    TokenAuth --> Ingest
+    Sandbox --> Envelope
+    Ingest --> Envelope
+    Envelope --> Validator
+    Validator --> PG
+    PG --> Excel
+    Suite --> Sandbox
 ```
+
+## Quick Start
+
+> [!IMPORTANT]
+> **Fail-Closed Security Policy:** All Backoffice and webhook endpoints intentionally **fail closed with HTTP `503`** until authentication is configured in `.env`. Copying `.env.example` directly leaves auth keys empty by design so unconfigured instances never expose data or fallback silently to insecure defaults.
+
+Ensure you have Docker and Docker Compose installed, then clone the repository and choose one of the two startup configurations below:
+
+### Option 1 — Full Stack with Backoffice UI (Recommended)
+
+Use this mode to run the complete React Backoffice UI (`/dashboard`, `/sandbox`, `/review`, `/prompts`, `/regression`, `/labeling`, `/admin/users`) alongside the FastAPI backend and PostgreSQL.
+
+1. Create `.env` from the template:
+   ```bash
+   cp .env.example .env
+   ```
+2. Populate your Supabase project credentials in `.env`:
+   ```env
+   SUPABASE_URL=https://your-project-ref.supabase.co
+   SUPABASE_ANON_KEY=your-supabase-anon-key
+   SUPABASE_JWT_SECRET=your-supabase-jwt-secret
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+   INITIAL_ADMIN_EMAIL=admin@billingstream.local
+   ```
+   *(Server LLM keys `GEMINI_API_KEY` / `OPENAI_API_KEY` are **not** required for UI evaluation: Sandbox and Regression run cleanly in offline `Mock` mode or with ephemeral browser-session BYOK keys. Server LLM keys apply only to real automated inbound-email webhooks.)*
+3. Start the stack:
+   ```bash
+   docker compose up --build
+   ```
+
+### Option 2 — Headless API & Inbound Webhook Evaluation (No Supabase Required)
+
+Use this mode to evaluate the FastAPI endpoints, Swagger docs, and email ingestion pipeline without setting up a Supabase project.
+
+1. Create `.env` from the template and configure a local API key (and optional webhook token):
+   ```bash
+   cp .env.example .env
+   ```
+   ```env
+   BACKOFFICE_API_KEY=local-eval-secret
+   INBOUND_EMAIL_TOKEN=local-webhook-secret
+   ```
+   *(Note: `BACKOFFICE_API_KEY` is intentionally scoped to headless server/API calls and real email webhook triggering — the interactive React Backoffice UI requires Supabase Auth.)*
+2. Start the stack:
+   ```bash
+   docker compose up --build
+   ```
+3. Call protected endpoints or Swagger using header `X-API-Key: local-eval-secret` (and `X-Inbound-Token: local-webhook-secret` for `/api/email/inbound*`).
 
 ### Accessing the Services
 - **Frontend (Backoffice UI):** [http://localhost:5173](http://localhost:5173)
@@ -20,13 +116,13 @@ docker compose up --build
 - **Database:** `localhost:5432` (User: `postgres`, Password: `postgres`, DB: `billingstream`)
 
 ## Project Structure
-- `/backend`: FastAPI Python server (LLM integration, Excel generation, API routes).
+- `/backend`: FastAPI Python server (LLM integration, deterministic validation, Excel projection, API routes).
 - `/frontend`: React + Vite + Tailwind CSS (RTL layout for Hebrew).
-- `/data`: Mounted volume for storing generated files.
-  - `/data/samples`: Drop sample files (PDF, images) here for sandbox testing.
-  - `/data/regression_suite`: Ground truth JSONs and test files for regression testing.
+- `/data`: Mounted volume for storing generated workbooks, sample forms, and regression cases.
+  - `/data/samples`: Sample PDF/image forms and `.eml` payloads for sandbox testing.
+  - `/data/regression_suite`: Ground-truth JSONs and test documents for regression testing.
 
-## Ingestion Pipeline (Sprint 2)
+## Ingestion & Validation Pipeline
 
 ```
 Inbound email (webhook)  ─┐
@@ -45,7 +141,7 @@ No real mailbox is monitored. Instead, any mail provider (or the Backoffice simu
 | `POST /api/email/inbound/eml` | A raw `.eml` file – the exact message as stored by a mail server |
 
 Every PDF / image attachment is processed; other attachments are reported as `SKIPPED`.
-Set `INBOUND_EMAIL_TOKEN` to require an `X-Inbound-Token` header from webhook callers.
+Set `INBOUND_EMAIL_TOKEN` (or `BACKOFFICE_API_KEY`) to authenticate webhook callers via `X-Inbound-Token` (or `X-API-Key`).
 
 - **Idempotent** – mail providers retry webhooks. Each (delivery, attachment) pair creates at most one
   record: the delivery is identified by its `Message-ID` (or, without one, by a digest of the sender's
@@ -74,13 +170,19 @@ next to an old workbook) is replaced by a new one into which **every** record is
 files are never deleted. Text from emails / the model is always written as literal text, never as a
 formula.
 
-### Tests
-```bash
-cd backend && pip install -r requirements-dev.txt && pytest
-```
-Offline (mock provider + SQLite): validation rules against hand-labelled transcriptions of the 5 sample forms, email parsing, provider fallback, the full email → Excel flow, the regression scoring algorithm, the regression runner, and the ground-truth labeling service/API.
+### Tests & CI
+Automated CI (`.github/workflows/ci.yml`) runs on every push and pull request (`pytest`, `oxlint`, and `vite build`). Run locally:
 
-## Regression Testing & Ground-Truth Labeling (Sprint 3)
+```bash
+cd backend && pip install -r requirements-dev.txt && python -m pytest -v
+```
+```bash
+cd frontend && npm ci && npm run lint && npm run build
+```
+
+Offline backend suite (mock provider + SQLite): validation rules against hand-labelled transcriptions of the 5 sample forms, email parsing, provider fallback, the full email → Excel flow, auth/RBAC fail-closed checks, the regression scoring algorithm, the regression runner, and the ground-truth labeling service/API.
+
+## Prompt Regression Testing & Ground-Truth Labeling
 
 A prompt or model change can silently make extraction *worse* on documents it used to handle
 correctly. The regression suite catches that: a fixed set of (document, hand-verified ground
@@ -133,7 +235,7 @@ snapshot of the report above, written once and never recomputed, so refreshing t
 back tomorrow) doesn't lose it and doesn't require calling the LLM again. The Regression page has two
 tabs:
 
-- **הרצה נוכחית (Current run)** – unchanged: pick a prompt, run the suite, see the live report.
+- **הרצה נוכחית (Current run)** – pick a prompt, run the suite, see the live report.
 - **היסטוריה והשוואת A/B (History & A/B Comparison)** – every past run, newest first; pick any two
   (e.g. the active prompt vs. a candidate) to compare them case-by-case. Each suite case is classified
   as *improved*, *regressed*, *unchanged*, or present in only one of the two runs (`only_a`/`only_b`

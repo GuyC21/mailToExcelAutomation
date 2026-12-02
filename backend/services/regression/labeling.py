@@ -35,10 +35,14 @@ from config import get_settings
 from schemas.extraction import DocumentExtraction
 from services.file_storage import detect_document_type, safe_filename
 from services.regression.runner import DOCUMENT_EXTENSIONS, EXPECTED_SUFFIX, default_suite_dir, discover_cases
+from services.regression.seeder import delete_case_from_supabase, push_case_to_supabase
+from services.storage import get_supabase_client
+from services.storage.supabase_client import SupabaseStorageClient
 from services.validation.business_rules import ValidationIssue, validate_document
 
 _NAME_PATTERN = re.compile(r"[^a-zA-Z0-9\-_]+")
 _MAX_NAME_LENGTH = 80
+_remote_client_override: Optional[SupabaseStorageClient] = None
 
 
 class InvalidCaseNameError(ValueError):
@@ -103,6 +107,24 @@ def suite_dir() -> Path:
     path = default_suite_dir()
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _active_remote_client() -> Optional[SupabaseStorageClient]:
+    """Returns a Supabase Storage client when syncing the real regression suite.
+
+    Returns ``None`` whenever a test monkeypatches ``suite_dir`` to an isolated
+    temporary directory so offline unit tests never touch remote storage.
+    """
+    if _remote_client_override is not None:
+        return _remote_client_override
+    if not get_settings().use_supabase_storage:
+        return None
+    try:
+        if suite_dir().resolve() != default_suite_dir().resolve():
+            return None
+    except OSError:
+        return None
+    return get_supabase_client()
 
 
 def _document_glob(directory: Path, stem: str):
@@ -225,6 +247,16 @@ def save_labeled_case(case_name: str, filename: Optional[str], content: Optional
     expected_path = directory / f"{stem}{EXPECTED_SUFFIX}"
     expected_path.write_text(json.dumps(expected_dict, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    client = _active_remote_client()
+    if client is not None:
+        push_case_to_supabase(
+            client,
+            document_path,
+            mime_type,
+            expected_path,
+            remove_stale_exts=(content is not None),
+        )
+
     warnings = validate_document(expected)
     case = LabeledCase(name=stem, document_filename=document_path.name, mime_type=mime_type, expected=expected_dict)
     return case, warnings
@@ -232,6 +264,8 @@ def save_labeled_case(case_name: str, filename: Optional[str], content: Optional
 
 def delete_labeled_case(case_name: str) -> bool:
     """Removes a labeled case's document and ground truth from the suite.
+
+    Deletes both local files and any synced objects in Supabase Storage.
 
     Returns:
         True if anything was removed, False if the case did not exist.
@@ -251,5 +285,10 @@ def delete_labeled_case(case_name: str) -> bool:
     for document in _document_glob(directory, stem):
         document.unlink()
         removed = True
+
+    client = _active_remote_client()
+    if client is not None:
+        if delete_case_from_supabase(client, stem):
+            removed = True
 
     return removed
