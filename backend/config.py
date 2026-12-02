@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/billingstream"
+    db_ssl_mode: str = ""
     sql_echo: bool = False  # Off by default: SQL echo would log extracted PII.
 
     # --- AI providers -----------------------------------------------------
@@ -56,11 +57,13 @@ class Settings(BaseSettings):
     # NEVER set true in deployed or local non-test environments.
     auth_disabled_for_tests: bool = False
 
-    # --- Supabase Identity & Auth -----------------------------------------
+    # --- Supabase Identity, Auth & Storage --------------------------------
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_jwt_secret: str = ""
     supabase_service_role_key: str = ""
+    supabase_storage_enabled: bool = True
+    supabase_storage_bucket: str = "billingstream-storage"
     initial_admin_email: str = "admin@billingstream.local"
 
     @property
@@ -77,6 +80,16 @@ class Settings(BaseSettings):
     def has_real_provider(self) -> bool:
         """True when at least one real LLM provider has credentials."""
         return bool(self.gemini_api_key.strip() or self.openai_api_key.strip())
+
+    @property
+    def use_supabase_storage(self) -> bool:
+        """True when durable Supabase Storage is enabled and service credentials exist."""
+        return bool(
+            self.supabase_storage_enabled
+            and self.supabase_url.strip()
+            and self.supabase_service_role_key.strip()
+            and self.supabase_storage_bucket.strip()
+        )
 
 
 @lru_cache
