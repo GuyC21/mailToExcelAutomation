@@ -17,6 +17,7 @@ Verifies:
    Regression, Labeling, Excel, and scoped Review documents while preserving
    full permissions for regular approved non-demo ``USER`` accounts.
 """
+import asyncio
 from datetime import datetime, timezone
 import json
 import logging
@@ -38,7 +39,6 @@ if "openpyxl" not in sys.modules:
 import httpx
 import jwt
 import pytest
-import sniffio
 from fastapi import HTTPException, Response
 from fastapi.routing import APIRoute
 
@@ -61,21 +61,8 @@ ADMIN_EMAIL = "admin@billingstream.local"
 
 
 def _run_coro(coro):
-    """Drives a pure in-memory coroutine without opening OS socketpairs.
-
-    Binds ``sniffio.current_async_library_cvar`` to ``"asyncio"`` so
-    ``httpx==0.27.x`` ``AsyncClient`` (used in CI) detects an active async
-    context identically to ``httpx>=0.28``.
-    """
-    token = sniffio.current_async_library_cvar.set("asyncio")
-    try:
-        coro.send(None)
-    except StopIteration as stop:
-        return stop.value
-    finally:
-        sniffio.current_async_library_cvar.reset(token)
-        coro.close()
-    raise AssertionError("Coroutine yielded unexpectedly for I/O in synchronous test")
+    """Executes an async coroutine inside a real ``asyncio`` event loop."""
+    return asyncio.run(coro)
 
 
 async def _inline_to_thread(fn, *args, **kwargs):
@@ -235,7 +222,6 @@ def test_authenticate_demo_visitor_self_heals_password_drift_without_logging_sec
     state = {"token_calls": 0, "admin_updates": 0, "reset_payload": None}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert sniffio.current_async_library() == "asyncio"
         path = request.url.path
         if path == "/auth/v1/token":
             state["token_calls"] += 1
