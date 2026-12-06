@@ -18,7 +18,7 @@ import { ADMIN_NAV_ITEM, SECONDARY_NAV_ITEMS } from './navConfig';
  * @returns {JSX.Element}
  */
 export default function Topbar() {
-  const { isAuthenticated, isAdmin, profile, user, logout } = useAuth();
+  const { isAuthenticated, isAdmin, isDemo, profile, user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -41,7 +41,7 @@ export default function Topbar() {
 
   const userInitial = ((profile?.full_name || user?.email || 'U')[0] || 'U').toUpperCase();
   const displayName = profile?.full_name || 'משתמש';
-  const roleLabel = isAdmin ? 'מנהל מערכת' : 'משתמש מאושר';
+  const roleLabel = isAdmin ? 'מנהל מערכת' : isDemo ? 'מבקר דמו' : 'משתמש מאושר';
 
   return (
     <nav className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-xs w-full max-w-[100vw]" dir="rtl">
@@ -84,6 +84,7 @@ export default function Topbar() {
                   email={user?.email}
                   roleLabel={roleLabel}
                   isAdmin={isAdmin}
+                  isDemo={isDemo}
                   isOpen={isUserDropdownOpen}
                   onToggle={toggleUserDropdown}
                   dropdownRef={userDropdownRef}
@@ -120,6 +121,7 @@ export default function Topbar() {
         isOpen={isMobileMenuOpen}
         isAuthenticated={isAuthenticated}
         isAdmin={isAdmin}
+        isDemo={isDemo}
         userInitial={userInitial}
         displayName={displayName}
         email={user?.email}

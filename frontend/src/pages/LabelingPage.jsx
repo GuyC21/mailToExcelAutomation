@@ -3,6 +3,7 @@ import CaseList from '../components/labeling/CaseList';
 import DocumentPreview from '../components/labeling/DocumentPreview';
 import LabelForm from '../components/labeling/LabelForm';
 import ConfirmModal from '../components/ConfirmModal';
+import DemoReadOnlyBanner from '../components/auth/DemoReadOnlyBanner';
 import { useAuth } from '../hooks/useAuth';
 import { useRegressionCases } from '../hooks/useRegressionCases';
 
@@ -14,7 +15,7 @@ import { useRegressionCases } from '../hooks/useRegressionCases';
  * @returns {JSX.Element}
  */
 export default function LabelingPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDemo } = useAuth();
   const { cases, error, refresh, loadCase, saveCase, deleteCase, documentUrl } = useRegressionCases();
   const [selectedName, setSelectedName] = useState(null);
   const [caseName, setCaseName] = useState('');
@@ -61,6 +62,7 @@ export default function LabelingPage() {
   };
 
   const handleSubmit = async (file, expected) => {
+    if (isDemo) return;
     setIsSaving(true);
     resetFeedback();
     try {
@@ -107,6 +109,11 @@ export default function LabelingPage() {
 
       {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm">{error}</div>}
       {successMessage && <div className="bg-green-50 text-green-700 p-3 rounded-lg text-sm">{successMessage}</div>}
+      {isDemo && (
+        <DemoReadOnlyBanner
+          message="מצב דמו (צפייה בלבד): ניתן לפתוח כל תיק מתויג ולצפות במסמך המקור ובשדות ה-Ground Truth. יצירה ושמירה של תיוגים נעולות במצב דמו."
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-3 order-2 lg:order-1">
@@ -117,6 +124,7 @@ export default function LabelingPage() {
             onNew={startNewCase}
             onDelete={setCaseToDelete}
             canDelete={isAdmin}
+            readOnly={isDemo}
           />
         </div>
 
@@ -136,6 +144,7 @@ export default function LabelingPage() {
             isSaving={isSaving}
             warnings={warnings}
             saveError={saveError}
+            readOnly={isDemo}
           />
         </div>
       </div>

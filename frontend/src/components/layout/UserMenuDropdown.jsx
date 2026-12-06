@@ -13,6 +13,7 @@ import { ChevronDown } from 'lucide-react';
  *   email?: string,
  *   roleLabel: string,
  *   isAdmin: boolean,
+ *   isDemo?: boolean,
  *   isOpen: boolean,
  *   onToggle: (e: React.MouseEvent) => void,
  *   dropdownRef: React.RefObject<HTMLDivElement>,
@@ -26,6 +27,7 @@ export default function UserMenuDropdown({
   email,
   roleLabel,
   isAdmin,
+  isDemo = false,
   isOpen,
   onToggle,
   dropdownRef,
@@ -68,7 +70,9 @@ export default function UserMenuDropdown({
                 className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                   isAdmin
                     ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                    : 'bg-blue-50 text-blue-700 border border-blue-200'
+                    : isDemo
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
                 }`}
               >
                 {roleLabel}

@@ -17,26 +17,57 @@ class RateLimiter:
     endpoints (LLM verification, prompt enhancement, regression runs, and uploads).
     """
 
-    def __init__(self, max_requests: int, window_seconds: int = 60) -> None:
+    def __init__(
+        self,
+        max_requests: int,
+        window_seconds: int = 60,
+        *,
+        use_credentials: bool = True,
+        global_scope: bool = False,
+    ) -> None:
         """Initializes the rate limiter window and registers it for test resets.
 
         Args:
             max_requests: Maximum permitted requests per key inside the window.
             window_seconds: Sliding time window length in seconds.
+            use_credentials: When True (default), keys authenticated requests by a
+                digest of ``Authorization`` / ``X-API-Key`` before falling back to IP.
+                Set False on unauthenticated endpoints to prevent header spoofing.
+            global_scope: When True, throttles all callers under a single shared
+                ``"global"`` bucket to protect upstream quotas.
         """
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.use_credentials = use_credentials
+        self.global_scope = global_scope
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
         _LIMITERS.append(self)
 
     @staticmethod
-    def _client_key(request: Request) -> str:
-        """Derives a privacy-safe rate-limit bucket key without logging secrets."""
-        auth = request.headers.get("authorization") or request.headers.get("x-api-key")
-        if auth:
-            digest = hashlib.sha256(auth.encode("utf-8")).hexdigest()[:16]
-            return f"cred:{digest}"
+    def _client_key(
+        request: Request,
+        *,
+        use_credentials: bool = True,
+        global_scope: bool = False,
+    ) -> str:
+        """Derives a privacy-safe rate-limit bucket key without logging secrets.
+
+        Args:
+            request: Incoming FastAPI HTTP request.
+            use_credentials: Whether to inspect credential headers before client IP.
+            global_scope: Whether to collapse all traffic into one global bucket.
+
+        Returns:
+            Bucket key string for sliding-window tracking.
+        """
+        if global_scope:
+            return "global"
+        if use_credentials:
+            auth = request.headers.get("authorization") or request.headers.get("x-api-key")
+            if auth:
+                digest = hashlib.sha256(auth.encode("utf-8")).hexdigest()[:16]
+                return f"cred:{digest}"
         host = request.client.host if request.client else "local"
         return f"ip:{host}"
 
@@ -74,7 +105,13 @@ class RateLimiter:
         Args:
             request: Incoming FastAPI HTTP request.
         """
-        self.check(self._client_key(request))
+        self.check(
+            self._client_key(
+                request,
+                use_credentials=self.use_credentials,
+                global_scope=self.global_scope,
+            )
+        )
 
 
 def reset_all_limiters() -> None:

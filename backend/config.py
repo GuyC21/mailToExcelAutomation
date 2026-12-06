@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "billingstream-storage"
     initial_admin_email: str = "admin@billingstream.local"
 
+    # --- Pre-Approved Demo Visitor Login (Server-Brokered Only) -----------
+    demo_login_enabled: bool = False
+    demo_user_email: str = ""
+    demo_user_password: str = ""
+    demo_user_full_name: str = "מבקר דמו (Demo Visitor)"
+
     @property
     def gemini_model_chain(self) -> List[str]:
         """``GEMINI_MODELS`` (comma separated) as an ordered list."""
@@ -89,6 +95,52 @@ class Settings(BaseSettings):
             and self.supabase_url.strip()
             and self.supabase_service_role_key.strip()
             and self.supabase_storage_bucket.strip()
+        )
+
+    @property
+    def normalized_demo_email(self) -> str:
+        """Normalized lowercase demo visitor email address, or empty string."""
+        return (self.demo_user_email or "").strip().lower()
+
+    @property
+    def normalized_initial_admin_email(self) -> str:
+        """Normalized lowercase initial administrator email address."""
+        return (self.initial_admin_email or "").strip().lower()
+
+    def is_demo_email(self, email: str) -> bool:
+        """Returns True when ``email`` matches the enabled, non-admin demo email.
+
+        Args:
+            email: Candidate email address to check.
+
+        Returns:
+            ``True`` only if demo login is enabled, ``DEMO_USER_EMAIL`` does not
+            collide with ``INITIAL_ADMIN_EMAIL``, and ``email`` matches.
+        """
+        demo_email = self.normalized_demo_email
+        if not self.demo_login_enabled or not demo_email:
+            return False
+        if demo_email == self.normalized_initial_admin_email:
+            return False
+        return (email or "").strip().lower() == demo_email
+
+    @property
+    def is_demo_configured(self) -> bool:
+        """True when server-brokered Demo Visitor Login is safely and fully configured.
+
+        Requires ``DEMO_LOGIN_ENABLED=true``, a non-admin ``DEMO_USER_EMAIL``, a
+        password of at least 12 characters, and Supabase project credentials.
+        """
+        demo_email = self.normalized_demo_email
+        password = (self.demo_user_password or "").strip()
+        has_supabase_key = bool(self.supabase_anon_key.strip() or self.supabase_service_role_key.strip())
+        return bool(
+            self.demo_login_enabled
+            and demo_email
+            and len(password) >= 12
+            and demo_email != self.normalized_initial_admin_email
+            and self.supabase_url.strip()
+            and has_supabase_key
         )
 
 

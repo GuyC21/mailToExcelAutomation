@@ -11,17 +11,20 @@ import { FileText, Plus, Trash2 } from 'lucide-react';
  *   onNew: () => void,
  *   onDelete?: (name: string) => void,
  *   canDelete?: boolean,
+ *   readOnly?: boolean,
  * }} props
  * @returns {JSX.Element}
  */
-const CaseList = ({ cases, selectedName, onSelect, onNew, onDelete, canDelete = false }) => (
+const CaseList = ({ cases, selectedName, onSelect, onNew, onDelete, canDelete = false, readOnly = false }) => (
   <div className="bg-white rounded-lg shadow border border-gray-100 flex flex-col max-h-[420px] lg:max-h-[700px]">
     <div className="p-4 border-b border-gray-100 flex justify-between items-center flex-shrink-0">
       <h2 className="font-semibold text-gray-800">תיקים מתויגים ({cases.length})</h2>
       <button
         type="button"
         onClick={onNew}
-        className="flex items-center gap-1 text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 transition"
+        disabled={readOnly}
+        title={readOnly ? 'זמין לצפייה בלבד במצב דמו' : undefined}
+        className="flex items-center gap-1 text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <Plus className="w-4 h-4" /> חדש
       </button>

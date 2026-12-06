@@ -4,7 +4,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Clock, RefreshCw, LogOut, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { isSupabaseConfigured } from '../api/supabase';
+import { fetchDemoLoginStatus } from '../utils/authHelpers';
+import { Clock, RefreshCw, LogOut, ShieldAlert, CheckCircle2, Eye } from 'lucide-react';
 
 /**
  * Displays account approval status for non-approved users and lets them refresh status.
@@ -12,8 +14,10 @@ import { Clock, RefreshCw, LogOut, ShieldAlert, CheckCircle2 } from 'lucide-reac
  * @returns {JSX.Element}
  */
 export default function PendingApprovalPage() {
-  const { profile, user, session, isLoading, refreshProfile, logout, isApproved } = useAuth();
+  const { profile, user, session, isLoading, refreshProfile, logout, isApproved, loginAsDemo } = useAuth();
   const [isChecking, setIsChecking] = useState(false);
+  const [isDemoSwitching, setIsDemoSwitching] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [checkMessage, setCheckMessage] = useState('');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -26,8 +30,19 @@ export default function PendingApprovalPage() {
   }, [isApproved, navigate]);
 
   useEffect(() => {
-    if (!isLoading && !user && !session) navigate('/login', { replace: true });
-  }, [isLoading, user, session, navigate]);
+    if (!isLoading && !user && !session && !isDemoSwitching) navigate('/login', { replace: true });
+  }, [isLoading, user, session, isDemoSwitching, navigate]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || isApproved) return undefined;
+    const controller = new AbortController();
+    fetchDemoLoginStatus(controller.signal)
+      .then((enabled) => setDemoEnabled(enabled))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setDemoEnabled(false);
+      });
+    return () => controller.abort();
+  }, [isApproved]);
 
   const handleCheckStatus = async () => {
     setIsChecking(true);
@@ -53,6 +68,21 @@ export default function PendingApprovalPage() {
   const handleLogout = async () => {
     await logout();
     navigate('/login', { replace: true });
+  };
+
+  const handleSwitchToDemo = async () => {
+    setIsDemoSwitching(true);
+    setCheckMessage('');
+    try {
+      const res = await loginAsDemo();
+      if (res?.profile?.status === 'APPROVED') {
+        navigate('/dashboard', { replace: true });
+      }
+    } catch (err) {
+      setCheckMessage(err?.message || 'לא ניתן להתחבר לחשבון הדמו כעת.');
+    } finally {
+      setIsDemoSwitching(false);
+    }
   };
 
   const blocked = isRejected || isSuspended;
@@ -104,17 +134,32 @@ export default function PendingApprovalPage() {
             <button
               type="button"
               onClick={handleCheckStatus}
-              disabled={isChecking}
+              disabled={isChecking || isDemoSwitching}
               className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl shadow-lg shadow-blue-100 flex items-center justify-center gap-2 transition disabled:opacity-60 text-sm"
             >
               <RefreshCw className={`w-4 h-4 ${isChecking ? 'animate-spin' : ''}`} />
               <span>{isChecking ? 'בודק סטטוס...' : 'בדוק סטטוס אישור כעת'}</span>
             </button>
           )}
+          {demoEnabled && isSupabaseConfigured && (
+            <button
+              type="button"
+              onClick={handleSwitchToDemo}
+              disabled={isChecking || isDemoSwitching}
+              className="w-full min-h-[44px] py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-60 text-sm cursor-pointer"
+            >
+              {isDemoSwitching ? (
+                <><RefreshCw className="w-4 h-4 animate-spin" /><span>מתחבר לחשבון דמו...</span></>
+              ) : (
+                <><Eye className="w-4 h-4" /><span>רוצה להתנסות במערכת מיד? עבור לחשבון דמו</span></>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full py-3 px-4 bg-gray-50 hover:bg-gray-100 text-gray-700 font-medium rounded-xl transition flex items-center justify-center gap-2 text-sm"
+            disabled={isDemoSwitching}
+            className="w-full py-3 px-4 bg-gray-50 hover:bg-gray-100 text-gray-700 font-medium rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-60"
           >
             <LogOut className="w-4 h-4 text-gray-500" />
             <span>התנתק מהחשבון</span>

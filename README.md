@@ -110,6 +110,24 @@ Use this mode to evaluate the FastAPI endpoints, Swagger docs, and email ingesti
    ```
 3. Call protected endpoints or Swagger using header `X-API-Key: local-eval-secret` (and `X-Inbound-Token: local-webhook-secret` for `/api/email/inbound*`).
 
+### Live Demo Access (Recruiters & Visitors)
+
+New user registrations are intentionally gated behind administrator approval (`PENDING` → `APPROVED`). To let recruiters and reviewers test the live application immediately without exposing admin access or credentials in frontend JavaScript, BillingStream supports a **server-brokered Demo Visitor Login**:
+
+- **How to use**: Click **"כניסה מהירה כמשתמש דמו"** on `/login` (or use the fallback switch button on `/pending-approval`).
+- **Zero Client Secrets**: No demo email or password is ever embedded in `VITE_*` variables, `frontend/dist/`, Git, or this `README`. The backend endpoint `POST /api/auth/demo-login` (protected by IP-only + global sliding-window rate limiters) brokers a standard Supabase `role = USER` session strictly from server-side environment variables (`DEMO_LOGIN_ENABLED=true`, `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD`, `DEMO_USER_FULL_NAME`), and automatically restores credentials if tampered with.
+- **Scoped Demo Permissions**:
+
+| Module | Demo Visitor Access |
+|---|---|
+| **Sandbox** (`/sandbox`) | **Full Interactive** — upload PDFs/images, simulate emails, and test Mock or ephemeral browser-session BYOK keys |
+| **Dashboard** (`/dashboard`) | **Full Read** — inspect operational/test KPIs, charts, Excel preview, and download `BillingStream_Master.xlsx` (`POST /api/excel/sync` locked) |
+| **Review** (`/review`) | **Scoped Interactive** — edit, re-validate, and delete your own Sandbox uploads; curated showcase documents are visible & locked (`403`) |
+| **Prompts** (`/prompts`) | **View-Only** — browse all prompt versions and inspect the full System Envelope; Create, Enhance, Activate & Delete are visible & locked (`403`) |
+| **Regression** (`/regression`) | **View-Only** — browse Run History and run interactive A/B Comparisons; triggering live runs & deleting history are visible & locked (`403`) |
+| **Labeling** (`/labeling`) | **View-Only** — inspect Ground-Truth cases and side-by-side PDFs; saving/overwriting cases is visible & locked (`403`) |
+| **Admin** (`/admin/users`) | **Hidden & Blocked (`403`)** — restricted exclusively to `role = ADMIN` |
+
 ### Accessing the Services
 - **Frontend (Backoffice UI):** [http://localhost:5173](http://localhost:5173)
 - **Backend API (Swagger Docs):** [http://localhost:8000/docs](http://localhost:8000/docs)

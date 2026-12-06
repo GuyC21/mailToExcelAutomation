@@ -180,5 +180,7 @@ async def sync_user_display_name(
     if user.id in {"system-api-key", "local-demo-user"}:
         user.full_name = clean_name
         return user
+    if get_settings().is_demo_email(user.email or ""):
+        return user
     updated = await user_repo.update_user_full_name(db, user_id=str(user.id), full_name=clean_name)
     return updated or user

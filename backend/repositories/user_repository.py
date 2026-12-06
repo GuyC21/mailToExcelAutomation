@@ -55,7 +55,10 @@ async def has_approved_admin(db: AsyncSession) -> bool:
         select(UserProfile.id).where(
             UserProfile.role == UserRole.ADMIN,
             UserProfile.status == UserStatus.APPROVED,
-            UserProfile.id != "00000000-0000-0000-0000-000000000001",
+            UserProfile.id.notin_([
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+            ]),
         ).limit(1)
     )
     return result.scalar_one_or_none() is not None

@@ -19,6 +19,7 @@ from config import get_settings
 from database import get_db
 from models.user import UserProfile, UserRole, UserStatus
 import repositories.user_repository as user_repo
+from services.auth.demo_service import is_demo_user
 
 logger = logging.getLogger("billingstream.auth")
 
@@ -184,9 +185,11 @@ async def get_current_user(
     # 4. Resolve or initialize local user profile + Auto-promote Initial Admin
     admin_email = (settings.initial_admin_email or "").strip().lower()
     is_initial_admin = bool(admin_email and email == admin_email)
+    is_demo = settings.is_demo_email(email)
 
     # If INITIAL_ADMIN_EMAIL is not explicitly set, or no admin exists, bootstrap first user
-    if not is_initial_admin:
+    # (never auto-promote the shared Demo Visitor account).
+    if not is_initial_admin and not is_demo:
         has_any_admin = await user_repo.has_approved_admin(db)
         if not has_any_admin:
             logger.info("No approved admin found in system. Designating first registered user %s (%s) as APPROVED ADMIN", user_id, email)
@@ -198,9 +201,18 @@ async def get_current_user(
             # Check if an existing profile exists with this email (e.g. seeded initial admin placeholder)
             existing_by_email = await user_repo.get_user_by_email(db, email)
             if existing_by_email:
-                role_to_set = UserRole.ADMIN if (is_initial_admin or existing_by_email.role == UserRole.ADMIN) else existing_by_email.role
-                status_to_set = UserStatus.APPROVED if (is_initial_admin or existing_by_email.status == UserStatus.APPROVED) else existing_by_email.status
-                meta_name = (payload.get("user_metadata") or {}).get("full_name") or existing_by_email.full_name
+                if is_demo:
+                    role_to_set = UserRole.USER
+                    status_to_set = (
+                        existing_by_email.status
+                        if existing_by_email.status in {UserStatus.SUSPENDED, UserStatus.REJECTED}
+                        else UserStatus.APPROVED
+                    )
+                    meta_name = (settings.demo_user_full_name or "").strip() or existing_by_email.full_name
+                else:
+                    role_to_set = UserRole.ADMIN if (is_initial_admin or existing_by_email.role == UserRole.ADMIN) else existing_by_email.role
+                    status_to_set = UserStatus.APPROVED if (is_initial_admin or existing_by_email.status == UserStatus.APPROVED) else existing_by_email.status
+                    meta_name = (payload.get("user_metadata") or {}).get("full_name") or existing_by_email.full_name
 
                 await db.delete(existing_by_email)
                 await db.flush()
@@ -216,17 +228,18 @@ async def get_current_user(
                 logger.info("Bound seeded email %s to real Supabase user ID %s (role=%s, status=%s)", email, user_id, role_to_set.value, status_to_set.value)
             else:
                 user_metadata = payload.get("user_metadata") or {}
-                full_name = user_metadata.get("full_name", "")
+                raw_meta_name = user_metadata.get("full_name", "")
+                full_name = ((settings.demo_user_full_name or "").strip() or raw_meta_name) if is_demo else raw_meta_name
 
                 user = await user_repo.upsert_user_profile(
                     db=db,
                     user_id=user_id,
                     email=email,
                     full_name=full_name,
-                    role=UserRole.ADMIN if is_initial_admin else UserRole.USER,
-                    status=UserStatus.APPROVED if is_initial_admin else UserStatus.PENDING,
+                    role=UserRole.USER if is_demo else (UserRole.ADMIN if is_initial_admin else UserRole.USER),
+                    status=UserStatus.APPROVED if (is_demo or is_initial_admin) else UserStatus.PENDING,
                 )
-                if is_initial_admin:
+                if is_initial_admin and not is_demo:
                     logger.info("Created initial bootstrap admin user %s (%s)", user_id, email)
         except IntegrityError:
             await db.rollback()
@@ -234,8 +247,14 @@ async def get_current_user(
             if not user:
                 raise
     else:
+        if is_demo:
+            if user.role != UserRole.USER:
+                logger.warning("Reverting drifted role on demo visitor profile %s back to USER", user_id)
+                user.role = UserRole.USER
+                await db.commit()
+                await db.refresh(user)
         # If this existing user matches INITIAL_ADMIN_EMAIL, promote them immediately
-        if is_initial_admin and (user.role != UserRole.ADMIN or user.status != UserStatus.APPROVED):
+        elif is_initial_admin and (user.role != UserRole.ADMIN or user.status != UserStatus.APPROVED):
             logger.info("Auto-promoting existing user %s (%s) to APPROVED ADMIN based on INITIAL_ADMIN_EMAIL", user_id, email)
             user.role = UserRole.ADMIN
             user.status = UserStatus.APPROVED
@@ -291,5 +310,27 @@ async def require_admin(
         raise HTTPException(
             status_code=403,
             detail="פעולה זו מוגבלת למנהלי מערכת בלבד",
+        )
+    return current_user
+
+
+async def require_non_demo_user(
+    current_user: UserProfile = Depends(require_approved_user),
+) -> UserProfile:
+    """FastAPI dependency: blocks shared-state mutations for the Demo Visitor account.
+
+    Args:
+        current_user: Verified and approved ``UserProfile``.
+
+    Returns:
+        The authenticated non-demo ``UserProfile``.
+
+    Raises:
+        HTTPException: 403 Forbidden when authenticated as the Demo Visitor account.
+    """
+    if is_demo_user(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="פעולה זו זמינה לצפייה בלבד במצב דמו. לגישה מלאה ניתן להירשם ולקבל אישור מנהל.",
         )
     return current_user

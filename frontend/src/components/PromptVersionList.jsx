@@ -8,6 +8,7 @@ import PromptCard from './PromptCard';
  * @component
  * @param {{
  *   prompts: object[],
+ *   readOnly?: boolean,
  *   onExpandHistory: () => void,
  *   onDuplicate: (prompt: object) => void,
  *   onActivate: (id: number) => void,
@@ -18,6 +19,7 @@ import PromptCard from './PromptCard';
  */
 export default function PromptVersionList({
   prompts,
+  readOnly = false,
   onExpandHistory,
   onDuplicate,
   onActivate,
@@ -44,6 +46,7 @@ export default function PromptVersionList({
           <PromptCard
             key={p.id}
             prompt={p}
+            readOnly={readOnly}
             onDuplicate={onDuplicate}
             onActivate={onActivate}
             onDelete={onDelete}

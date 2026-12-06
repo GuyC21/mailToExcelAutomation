@@ -3,6 +3,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import { useDocuments } from '../hooks/useDocuments';
 import DocumentPreview from '../components/labeling/DocumentPreview';
 import DocumentListSidebar from '../components/review/DocumentListSidebar';
@@ -15,11 +16,14 @@ import ConfirmModal from '../components/ConfirmModal';
  * @returns {JSX.Element} The rendered Review page.
  */
 export default function ReviewPage() {
+  const { isDemo } = useAuth();
   const { documents, loading, error, fetchDocuments, updateDocument, deleteDocument, getDocumentUrl } = useDocuments();
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [filter, setFilter] = useState('ALL');
   const [saveStatus, setSaveStatus] = useState(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  const isSelectedDocReadOnly = Boolean(isDemo && selectedDoc && selectedDoc.can_modify === false);
 
   useEffect(() => {
     fetchDocuments(filter === 'ALL' ? null : filter);
@@ -37,7 +41,7 @@ export default function ReviewPage() {
   };
 
   const handleSave = async (extractedData, newStatus) => {
-    if (!selectedDoc) return;
+    if (!selectedDoc || isSelectedDocReadOnly) return;
     setSaveStatus({ type: 'loading' });
     try {
       const res = await updateDocument(selectedDoc.id, { extracted_data: extractedData, status: newStatus }, filter);
@@ -58,7 +62,7 @@ export default function ReviewPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!selectedDoc) return;
+    if (!selectedDoc || isSelectedDocReadOnly) return;
     const targetId = selectedDoc.id;
     setIsDeleteModalOpen(false);
     try {
@@ -115,9 +119,10 @@ export default function ReviewPage() {
             <ReviewEditorForm
               key={selectedDoc.id}
               doc={selectedDoc}
+              readOnly={isSelectedDocReadOnly}
               saveStatus={saveStatus}
               onSave={handleSave}
-              onRequestDelete={() => setIsDeleteModalOpen(true)}
+              onRequestDelete={() => { if (!isSelectedDocReadOnly) setIsDeleteModalOpen(true); }}
             />
           ) : (
             <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-gray-400">

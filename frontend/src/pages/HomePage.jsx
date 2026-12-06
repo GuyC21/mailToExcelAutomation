@@ -4,6 +4,8 @@ import ViewModal from '../components/ViewModal';
 import HistoryModal from '../components/HistoryModal';
 import PromptForm from '../components/PromptForm';
 import PromptVersionList from '../components/PromptVersionList';
+import DemoReadOnlyBanner from '../components/auth/DemoReadOnlyBanner';
+import { useAuth } from '../hooks/useAuth';
 import { usePrompts } from '../hooks/usePrompts';
 
 /**
@@ -15,6 +17,7 @@ import { usePrompts } from '../hooks/usePrompts';
  * @returns {JSX.Element}
  */
 const HomePage = () => {
+  const { isDemo } = useAuth();
   const {
     prompts,
     loading,
@@ -94,10 +97,18 @@ const HomePage = () => {
         </div>
       )}
 
+      {isDemo && (
+        <DemoReadOnlyBanner
+          className="mb-6"
+          message="מצב דמו (צפייה בלבד): ניתן לעיין בכל גרסאות הפרומפטים ולהציג את מעטפת המערכת המלאה (System Envelope). יצירה, שיפור AI, הפעלה ומחיקה נעולים במצב דמו."
+        />
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8 lg:h-[680px]">
-        <PromptForm ref={formRef} onCreate={createPrompt} onEnhance={enhancePrompt} />
+        <PromptForm ref={formRef} onCreate={createPrompt} onEnhance={enhancePrompt} readOnly={isDemo} />
         <PromptVersionList
           prompts={prompts}
+          readOnly={isDemo}
           onExpandHistory={() => setIsHistoryModalOpen(true)}
           onDuplicate={handleDuplicate}
           onActivate={handleActivate}
@@ -127,6 +138,7 @@ const HomePage = () => {
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         prompts={prompts}
+        readOnly={isDemo}
         onDuplicate={handleDuplicate}
         onActivate={handleActivate}
         onDelete={confirmDelete}

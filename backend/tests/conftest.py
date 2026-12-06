@@ -33,4 +33,7 @@ os.environ.update({
     "SUPABASE_ANON_KEY": "",
     "SUPABASE_JWT_SECRET": "",
     "SUPABASE_SERVICE_ROLE_KEY": "",
+    "DEMO_LOGIN_ENABLED": "false",
+    "DEMO_USER_EMAIL": "",
+    "DEMO_USER_PASSWORD": "",
 })

@@ -11,6 +11,7 @@ import PromptCard from './PromptCard';
  *   isOpen: boolean,
  *   onClose: () => void,
  *   prompts: object[],
+ *   readOnly?: boolean,
  *   onDuplicate: (prompt: object) => void,
  *   onActivate: (id: number) => void,
  *   onDelete: (prompt: object) => void,
@@ -18,7 +19,7 @@ import PromptCard from './PromptCard';
  * }} props
  * @returns {JSX.Element|null}
  */
-const HistoryModal = ({ isOpen, onClose, prompts, onDuplicate, onActivate, onDelete, onViewTechnical }) => {
+const HistoryModal = ({ isOpen, onClose, prompts, readOnly = false, onDuplicate, onActivate, onDelete, onViewTechnical }) => {
   const titleId = useId();
 
   useEffect(() => {
@@ -63,6 +64,7 @@ const HistoryModal = ({ isOpen, onClose, prompts, onDuplicate, onActivate, onDel
                 <PromptCard
                   key={p.id}
                   prompt={p}
+                  readOnly={readOnly}
                   onDuplicate={(prompt) => {
                     onDuplicate(prompt);
                     onClose();
