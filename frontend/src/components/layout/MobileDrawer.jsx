@@ -20,6 +20,7 @@ const linkClass = ({ isActive }) =>
  *   isOpen: boolean,
  *   isAuthenticated: boolean,
  *   isAdmin: boolean,
+ *   isDemo?: boolean,
  *   userInitial: string,
  *   displayName: string,
  *   email?: string,
@@ -33,6 +34,7 @@ export default function MobileDrawer({
   isOpen,
   isAuthenticated,
   isAdmin,
+  isDemo = false,
   userInitial,
   displayName,
   email,
@@ -71,7 +73,11 @@ export default function MobileDrawer({
                 </div>
               </div>
               <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full flex-shrink-0 ${
-                isAdmin ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
+                isAdmin
+                  ? 'bg-purple-100 text-purple-700 border border-purple-200'
+                  : isDemo
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    : 'bg-blue-100 text-blue-700 border border-blue-200'
               }`}>
                 {roleLabel}
               </span>

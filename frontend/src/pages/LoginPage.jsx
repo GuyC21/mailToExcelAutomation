@@ -1,10 +1,12 @@
 /**
  * Login Page Component.
  */
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../api/supabase';
+import { fetchDemoLoginStatus } from '../utils/authHelpers';
+import DemoLoginCard from '../components/auth/DemoLoginCard';
 import { Lock, Mail, AlertCircle, ArrowLeft, RefreshCw, ShieldCheck } from 'lucide-react';
 
 /**
@@ -16,13 +18,26 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const baseId = useId();
 
-  const { login } = useAuth();
+  const { login, loginAsDemo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath = location.state?.from?.pathname || '/dashboard';
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return undefined;
+    const controller = new AbortController();
+    fetchDemoLoginStatus(controller.signal)
+      .then((enabled) => setDemoEnabled(enabled))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setDemoEnabled(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,6 +55,23 @@ export default function LoginPage() {
       setErrorMessage(err.message || 'שם משתמש או סיסמה שגויים');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setErrorMessage('');
+    setIsDemoSubmitting(true);
+    try {
+      const res = await loginAsDemo();
+      if (res?.profile && res.profile.status !== 'APPROVED') {
+        navigate('/pending-approval', { replace: true });
+      } else {
+        navigate(fromPath, { replace: true });
+      }
+    } catch (err) {
+      setErrorMessage(err.message || 'שגיאה בכניסה לחשבון הדמו');
+    } finally {
+      setIsDemoSubmitting(false);
     }
   };
 
@@ -109,7 +141,7 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting || !isSupabaseConfigured}
+            disabled={isSubmitting || isDemoSubmitting || !isSupabaseConfigured}
             className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium rounded-xl shadow-lg shadow-blue-100 flex items-center justify-center gap-2 transition disabled:opacity-60 disabled:cursor-not-allowed text-sm"
           >
             {isSubmitting ? (
@@ -119,6 +151,14 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+
+        {demoEnabled && isSupabaseConfigured && (
+          <DemoLoginCard
+            onDemoLogin={handleDemoLogin}
+            isLoading={isDemoSubmitting}
+            disabled={isSubmitting || isDemoSubmitting}
+          />
+        )}
 
         <div className="mt-8 pt-6 border-t border-gray-100 text-center text-sm text-gray-600">
           עדיין אין לך חשבון?{' '}

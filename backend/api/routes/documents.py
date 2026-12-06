@@ -32,6 +32,7 @@ from services.validation.business_rules import (
     validate_document,
 )
 from services.excel_sync import sync_pending, get_excel_repository
+from services.auth.demo_service import is_demo_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -67,20 +68,41 @@ def _serialize_user_identity(user: Optional[UserProfile], user_id: Optional[str]
     return None
 
 
+def _can_user_modify_document(user: UserProfile, record: Any) -> bool:
+    """Returns True when ``user`` is permitted to edit or delete ``record``.
+
+    Non-demo approved users may modify any document; Demo Visitor sessions are
+    scoped strictly to documents they created during Sandbox exploration.
+
+    Args:
+        user: Authenticated ``UserProfile`` making the request.
+        record: ``DocumentIngestion`` database record.
+
+    Returns:
+        ``True`` when the caller is allowed to mutate or delete ``record``.
+    """
+    if not is_demo_user(user):
+        return True
+    return bool(record.created_by_id) and str(record.created_by_id) == str(user.id)
+
+
 @router.get("", response_model=List[Dict[str, Any]], summary="List recent ingested documents")
 async def list_documents(
     status: Optional[str] = None,
     limit: int = Query(50, ge=1, le=500),
+    current_user: UserProfile = Depends(require_approved_user),
     db: AsyncSession = Depends(get_db),
 ) -> List[Dict[str, Any]]:
     """Lists recent ingested documents with optional status filtering.
 
     Excludes in-flight ``PROCESSING`` placeholders and includes reviewer audit
-    attribution (who last updated the document and when).
+    attribution (who last updated the document and when) plus ``can_modify``
+    scoping for Demo Visitor sessions.
 
     Args:
         status: Optional lifecycle status filter (VALID, NEEDS_REVIEW, EXTRACTION_FAILED).
         limit: Maximum number of records to return (1–500). Defaults to 50.
+        current_user: Verified, approved ``UserProfile`` resolved from the session.
         db: Active asynchronous database session.
 
     Returns:
@@ -104,6 +126,7 @@ async def list_documents(
             "model": r.model,
             "updated_at": r.updated_at,
             "updated_by": _serialize_user_identity(r.updated_by, r.updated_by_id),
+            "can_modify": _can_user_modify_document(current_user, r),
         })
     return docs
 
@@ -188,6 +211,11 @@ async def update_document(
 
     if not record:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not _can_user_modify_document(current_user, record):
+        raise HTTPException(
+            status_code=403,
+            detail="במצב דמו ניתן לערוך או למחוק רק מסמכים שהועלו ב-Sandbox במהלך ההדגמה",
+        )
     if record.status == STATUS_PROCESSING:
         raise HTTPException(status_code=409, detail="המסמך עדיין נמצא בעיבוד ולא ניתן לעריכה כרגע")
 
@@ -243,28 +271,40 @@ async def update_document(
             "error": doc_error,
             "updated_at": now_utc.isoformat(),
             "updated_by": _serialize_user_identity(current_user, current_user.id),
+            "can_modify": True,
         },
     }
 
 
 @router.delete("/{id}", response_model=Dict[str, str], summary="Delete a document record")
-async def delete_document(id: int, db: AsyncSession = Depends(get_db)) -> Dict[str, str]:
+async def delete_document(
+    id: int,
+    current_user: UserProfile = Depends(require_approved_user),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, str]:
     """Deletes a document from the database, Excel workbook, and inbox storage.
 
     Args:
         id: Unique ingestion ID of the document to delete.
+        current_user: The verified, approved ``UserProfile`` resolved from the caller session.
         db: Active asynchronous database session.
 
     Returns:
         Confirmation dictionary indicating successful deletion.
 
     Raises:
-        HTTPException: 404 if the document record does not exist.
+        HTTPException: 403 if a Demo Visitor attempts to delete a non-demo document,
+            or 404 if the document record does not exist.
     """
     record = await ingestion_repo.get_document_by_id(db, id)
 
     if not record:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not _can_user_modify_document(current_user, record):
+        raise HTTPException(
+            status_code=403,
+            detail="במצב דמו ניתן לערוך או למחוק רק מסמכים שהועלו ב-Sandbox במהלך ההדגמה",
+        )
 
     stored_path = record.stored_path
 

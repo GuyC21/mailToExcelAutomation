@@ -10,13 +10,16 @@ import { formatDateTime } from '../../utils/format';
  * @component
  * @param {{
  *   runs: object[], loading: boolean, error: string|null,
- *   selected: number[], onToggleSelect: (id: number) => void,
+ *   selected: number[], readOnly?: boolean,
+ *   onToggleSelect: (id: number) => void,
  *   onDelete: (id: number) => void,
  *   onCompare: () => void, compareLoading: boolean,
  * }} props
  * @returns {JSX.Element}
  */
-export default function RunHistoryPanel({ runs, loading, error, selected, onToggleSelect, onDelete, onCompare, compareLoading }) {
+export default function RunHistoryPanel({
+  runs, loading, error, selected, readOnly = false, onToggleSelect, onDelete, onCompare, compareLoading,
+}) {
   if (loading) {
     return <p className="text-sm text-gray-500 py-6 text-center">טוען היסטוריית הרצות...</p>;
   }
@@ -93,9 +96,10 @@ export default function RunHistoryPanel({ runs, loading, error, selected, onTogg
                   <button
                     type="button"
                     onClick={() => onDelete(run.id)}
-                    className="text-gray-400 hover:text-red-600 transition"
+                    disabled={readOnly}
+                    className="text-gray-400 hover:text-red-600 transition disabled:opacity-35 disabled:hover:text-gray-400 disabled:cursor-not-allowed"
                     aria-label={`מחק הרצה #${run.id}`}
-                    title="מחק הרצה"
+                    title={readOnly ? 'זמין לצפייה בלבד במצב דמו' : 'מחק הרצה'}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

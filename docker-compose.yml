@@ -44,6 +44,10 @@ services:
       - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:-}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
       - INITIAL_ADMIN_EMAIL=${INITIAL_ADMIN_EMAIL:-admin@billingstream.local}
+      - DEMO_LOGIN_ENABLED=${DEMO_LOGIN_ENABLED:-false}
+      - DEMO_USER_EMAIL=${DEMO_USER_EMAIL:-}
+      - DEMO_USER_PASSWORD=${DEMO_USER_PASSWORD:-}
+      - DEMO_USER_FULL_NAME=${DEMO_USER_FULL_NAME:-מבקר דמו (Demo Visitor)}
     volumes:
       - ./backend:/app
       - ./data:/app/data

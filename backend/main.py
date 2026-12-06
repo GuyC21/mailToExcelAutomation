@@ -77,6 +77,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     from scripts.seed import seed_db
     await seed_db()
+    from services.auth.demo_service import ensure_demo_user_provisioned
+    try:
+        async with async_session() as demo_db:
+            await ensure_demo_user_provisioned(demo_db)
+    except Exception as exc:
+        logger.warning("Non-fatal error provisioning demo visitor account on startup: %s", type(exc).__name__)
     await initialize_storage_and_suite()
 
     async with async_session() as db:

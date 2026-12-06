@@ -66,6 +66,36 @@ export async function fetchCurrentUserProfile(accessToken) {
 }
 
 /**
+ * Checks whether server-brokered Demo Visitor Login is enabled on the backend.
+ * @param {AbortSignal} [signal] - Optional abort signal for unmount cleanup.
+ * @returns {Promise<boolean>} True if Demo Visitor Login is available.
+ */
+export async function fetchDemoLoginStatus(signal) {
+  try {
+    const data = await apiRequest('/api/auth/demo-status', { method: 'GET', signal });
+    return Boolean(data?.enabled);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    return false;
+  }
+}
+
+/**
+ * Requests a server-brokered pre-approved Demo Visitor session from FastAPI.
+ * Zero demo credentials are stored or transmitted by the client.
+ * @returns {Promise<{
+ *   access_token: string,
+ *   refresh_token: string,
+ *   expires_in: number,
+ *   token_type: string,
+ *   profile: object,
+ * }>} Authenticated Supabase tokens and Demo Visitor profile.
+ */
+export async function requestDemoSession() {
+  return apiRequest('/api/auth/demo-login', { method: 'POST' });
+}
+
+/**
  * Throws a localized fail-closed error when Supabase client config is absent.
  * @param {boolean} configured - Result of `isSupabaseConfigured`.
  */

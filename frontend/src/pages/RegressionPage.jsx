@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../hooks/useAuth';
 import { useRegression } from '../hooks/useRegression';
 import { Play, AlertTriangle, History } from 'lucide-react';
+import DemoReadOnlyBanner from '../components/auth/DemoReadOnlyBanner';
 import RegressionRunTab from '../components/regression/RegressionRunTab';
 import RunHistoryPanel from '../components/regression/RunHistoryPanel';
 import RunCompareView from '../components/regression/RunCompareView';
@@ -15,14 +17,22 @@ import BYOKStatusBadge from '../components/byok/BYOKStatusBadge';
  * @returns {JSX.Element}
  */
 export default function RegressionPage() {
+  const { isDemo } = useAuth();
   const {
     report, loading, error, runSuite, prompts,
     history, historyLoading, historyError, deleteRun,
     comparison, compareLoading, compareError, compareRuns, clearComparison,
   } = useRegression();
   const [promptId, setPromptId] = useState('');
-  const [tab, setTab] = useState('run');
+  const [tab, setTab] = useState(() => (isDemo ? 'history' : 'run'));
+  const userSelectedTabRef = useRef(false);
   const [selectedRuns, setSelectedRuns] = useState([]);
+
+  useEffect(() => {
+    if (isDemo && !userSelectedTabRef.current) {
+      setTab('history');
+    }
+  }, [isDemo]);
 
   const toggleSelectRun = (id) => {
     setSelectedRuns((current) =>
@@ -35,6 +45,7 @@ export default function RegressionPage() {
   };
 
   const handleDeleteRun = async (id) => {
+    if (isDemo) return;
     await deleteRun(id);
     setSelectedRuns((current) => current.filter((x) => x !== id));
   };
@@ -59,8 +70,9 @@ export default function RegressionPage() {
             <select
               value={promptId}
               onChange={(e) => setPromptId(e.target.value)}
-              disabled={loading}
-              className="border border-gray-300 rounded-lg px-[0.75rem] py-[0.5rem] text-[0.875rem] bg-white min-w-0 w-full sm:w-auto sm:max-w-xs"
+              disabled={loading || isDemo}
+              title={isDemo ? 'זמין לצפייה בלבד במצב דמו' : undefined}
+              className="border border-gray-300 rounded-lg px-[0.75rem] py-[0.5rem] text-[0.875rem] bg-white min-w-0 w-full sm:w-auto sm:max-w-xs disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
               aria-label="פרומפט לבדיקה"
             >
               <option value="">הפרומפט הפעיל</option>
@@ -70,10 +82,11 @@ export default function RegressionPage() {
             </select>
             <button
               type="button"
-              onClick={() => runSuite(promptId ? Number(promptId) : null)}
-              disabled={loading}
+              onClick={() => { if (!isDemo) runSuite(promptId ? Number(promptId) : null); }}
+              disabled={loading || isDemo}
+              title={isDemo ? 'זמין לצפייה בלבד במצב דמו' : undefined}
               className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-bold text-white transition shadow ${
-                loading ? 'bg-blue-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'
+                loading || isDemo ? 'bg-blue-400 opacity-60 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
               {loading ? (
@@ -86,10 +99,19 @@ export default function RegressionPage() {
         )}
       </header>
 
+      {isDemo && (
+        <DemoReadOnlyBanner
+          message="מצב דמו (צפייה בלבד): ניתן לעיין בהיסטוריית ההרצות ולהשוות ריצות (A/B). הרצת סוויטת רגרסיה חדשה ומחיקת היסטוריה נעולות במצב דמו."
+        />
+      )}
+
       <div className="flex flex-wrap gap-1 bg-white p-1 rounded-lg shadow-sm border border-gray-100 w-full sm:w-fit">
         <button
           type="button"
-          onClick={() => setTab('run')}
+          onClick={() => {
+            userSelectedTabRef.current = true;
+            setTab('run');
+          }}
           className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-semibold transition ${
             tab === 'run' ? 'bg-blue-600 text-white' : 'text-gray-500 hover:bg-gray-100'
           }`}
@@ -98,7 +120,10 @@ export default function RegressionPage() {
         </button>
         <button
           type="button"
-          onClick={() => setTab('history')}
+          onClick={() => {
+            userSelectedTabRef.current = true;
+            setTab('history');
+          }}
           className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-semibold transition ${
             tab === 'history' ? 'bg-blue-600 text-white' : 'text-gray-500 hover:bg-gray-100'
           }`}
@@ -123,6 +148,7 @@ export default function RegressionPage() {
             loading={historyLoading}
             error={historyError}
             selected={selectedRuns}
+            readOnly={isDemo}
             onToggleSelect={toggleSelectRun}
             onDelete={handleDeleteRun}
             onCompare={handleCompare}

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.dependencies.auth import require_non_demo_user
 from database import get_db
 from schemas.excel import SyncResult
 from services.excel_sync import get_excel_repository, sync_pending
@@ -56,7 +57,7 @@ async def download_workbook() -> FileResponse:
     return FileResponse(path, media_type=_XLSX_MIME, filename=filename)
 
 
-@router.post("/sync", response_model=SyncResult)
+@router.post("/sync", response_model=SyncResult, dependencies=[Depends(require_non_demo_user)])
 async def retry_sync(db: AsyncSession = Depends(get_db)) -> SyncResult:
     """Flushes ingestions that could not be written earlier.
 

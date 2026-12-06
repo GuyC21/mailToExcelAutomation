@@ -8,7 +8,7 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { isSupabaseConfigured, supabase } from '../api/supabase';
 import { setAuthToken } from '../api/client';
 import { AuthContext } from './contexts';
-import { assertSupabaseConfigured, fetchCurrentUserProfile, syncRegisteredProfile, translateAuthError } from '../utils/authHelpers';
+import { assertSupabaseConfigured, fetchCurrentUserProfile, requestDemoSession, syncRegisteredProfile, translateAuthError } from '../utils/authHelpers';
 
 /**
  * Provides global authentication state, profile synchronization, and auth actions.
@@ -125,13 +125,44 @@ export function AuthProvider({ children }) {
     session?.access_token ? fetchUserProfile(session.access_token) : null
   ), [session, fetchUserProfile]);
 
+  const loginAsDemo = useCallback(async () => {
+    setAuthError(null);
+    try {
+      assertSupabaseConfigured(isSupabaseConfigured);
+      const demoData = await requestDemoSession();
+      setAuthToken(demoData.access_token);
+      const { data, error } = await supabase.auth.setSession({
+        access_token: demoData.access_token,
+        refresh_token: demoData.refresh_token,
+      });
+      if (error) throw new Error(translateAuthError(error, 'שגיאה בכניסה למצב דמו'));
+
+      const activeSession = data?.session || {
+        access_token: demoData.access_token,
+        refresh_token: demoData.refresh_token,
+      };
+      const activeUser = data?.user || activeSession?.user || null;
+      const activeProfile = demoData.profile || (
+        activeSession?.access_token ? await fetchUserProfile(activeSession.access_token) : null
+      );
+      setSession(activeSession);
+      setUser(activeUser);
+      setProfile(activeProfile);
+      return { user: activeUser, profile: activeProfile };
+    } catch (err) {
+      setAuthError(err.message);
+      throw err;
+    }
+  }, [fetchUserProfile]);
+
   const value = useMemo(() => ({
     session, user, profile, isLoading, authError,
     isAuthenticated: Boolean(user && session),
     isApproved: profile?.status === 'APPROVED',
     isAdmin: profile?.role === 'ADMIN',
-    login, register, logout, refreshProfile,
-  }), [session, user, profile, isLoading, authError, login, register, logout, refreshProfile]);
+    isDemo: Boolean(profile?.is_demo),
+    login, loginAsDemo, register, logout, refreshProfile,
+  }), [session, user, profile, isLoading, authError, login, loginAsDemo, register, logout, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

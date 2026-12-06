@@ -9,6 +9,7 @@ from typing import Dict, List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.dependencies.auth import require_non_demo_user
 from api.dependencies.byok import BYOKCredentials, get_byok_credentials
 from api.rate_limit import RateLimiter
 from database import get_db
@@ -60,7 +61,7 @@ async def get_active_prompt(db: AsyncSession = Depends(get_db)) -> PromptVersion
     return prompt
 
 
-@router.post("/", response_model=PromptResponse)
+@router.post("/", response_model=PromptResponse, dependencies=[Depends(require_non_demo_user)])
 async def create_prompt(prompt: PromptCreate, db: AsyncSession = Depends(get_db)) -> PromptVersion:
     """Creates a new prompt version.
 
@@ -84,7 +85,7 @@ async def create_prompt(prompt: PromptCreate, db: AsyncSession = Depends(get_db)
     )
 
 
-@router.post("/{prompt_id}/activate")
+@router.post("/{prompt_id}/activate", dependencies=[Depends(require_non_demo_user)])
 async def activate_prompt(prompt_id: int, db: AsyncSession = Depends(get_db)) -> Dict[str, str]:
     """Activates a specific prompt version.
 
@@ -109,7 +110,7 @@ async def activate_prompt(prompt_id: int, db: AsyncSession = Depends(get_db)) ->
     return {"status": "success", "message": f"Prompt {prompt_id} activated"}
 
 
-@router.delete("/{prompt_id}")
+@router.delete("/{prompt_id}", dependencies=[Depends(require_non_demo_user)])
 async def delete_prompt(prompt_id: int, db: AsyncSession = Depends(get_db)) -> Dict[str, str]:
     """Deletes a specific prompt version.
 
@@ -160,7 +161,7 @@ async def get_technical_prompt(prompt_id: int, db: AsyncSession = Depends(get_db
     return {"technical_prompt": build_system_envelope(prompt.content)}
 
 
-@router.post("/enhance", dependencies=[Depends(_enhance_rate_limit)])
+@router.post("/enhance", dependencies=[Depends(require_non_demo_user), Depends(_enhance_rate_limit)])
 async def enhance_prompt(
     request: EnhanceRequest,
     byok: BYOKCredentials = Depends(get_byok_credentials),

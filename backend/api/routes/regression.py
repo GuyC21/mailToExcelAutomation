@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.dependencies.auth import require_admin
+from api.dependencies.auth import require_admin, require_non_demo_user
 from api.dependencies.byok import BYOKCredentials, get_byok_credentials
 from api.rate_limit import RateLimiter
 from api.uploads import MB, read_upload_or_413
@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 _run_rate_limit = RateLimiter(max_requests=15, window_seconds=60)
 
 
-@router.post("/run", response_model=RegressionResponse, dependencies=[Depends(_run_rate_limit)])
+@router.post("/run", response_model=RegressionResponse, dependencies=[Depends(require_non_demo_user), Depends(_run_rate_limit)])
 async def run_regression_suite(
     prompt_id: Optional[int] = Query(None, description="Prompt version to evaluate; defaults to the active prompt."),
     byok: BYOKCredentials = Depends(get_byok_credentials),
@@ -270,7 +270,7 @@ async def get_run(run_id: int, db: AsyncSession = Depends(get_db)) -> Regression
     return RegressionRunDetail.from_run(await _get_run_or_404(run_id, db))
 
 
-@router.delete("/runs/{run_id}", response_model=RegressionRunDeleteResult)
+@router.delete("/runs/{run_id}", response_model=RegressionRunDeleteResult, dependencies=[Depends(require_non_demo_user)])
 async def delete_run(run_id: int, db: AsyncSession = Depends(get_db)) -> RegressionRunDeleteResult:
     """Removes one run from the history (e.g. a throwaway/misconfigured run).
 
@@ -360,7 +360,7 @@ async def get_case_document_file(case_name: str) -> FileResponse:
     )
 
 
-@router.post("/cases", response_model=RegressionCaseSaveResult)
+@router.post("/cases", response_model=RegressionCaseSaveResult, dependencies=[Depends(require_non_demo_user)])
 async def save_case(
     case_name: str = Form(..., max_length=80,
                           description="Suite case identifier, e.g. 'shl_valid'. Becomes the file stem."),
