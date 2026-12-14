@@ -1,0 +1,51 @@
+# ==============================================================================
+# Render Infrastructure-as-Code Blueprint — BillingStream AI Backend
+# ==============================================================================
+# Deploys the FastAPI Docker service in Frankfurt (matching Supabase eu-central-1)
+# and prompts securely for credentials (sync: false) without storing secrets in Git.
+#
+# Optional server variables (add later in Render Dashboard -> Environment if needed):
+#   INBOUND_EMAIL_TOKEN, BACKOFFICE_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, DB_SSL_MODE
+
+services:
+  - type: web
+    name: billing-stream-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    rootDir: backend
+    dockerfilePath: Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DEMO_LOGIN_ENABLED
+        value: "true"
+      - key: DEMO_USER_EMAIL
+        sync: false
+      - key: DEMO_USER_PASSWORD
+        sync: false
+      - key: DEMO_USER_FULL_NAME
+        value: "מבקר דמו (Demo Visitor)"
+      - key: SUPABASE_STORAGE_ENABLED
+        value: "true"
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "billingstream-storage"
+      - key: DEFAULT_VAT_RATE
+        value: "18"
+      - key: GEMINI_MODELS
+        value: "gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash"
+      - key: OPENAI_MODEL
+        value: "gpt-4o-mini"

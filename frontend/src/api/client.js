@@ -5,7 +5,10 @@
  * handles authenticated Blob downloads/previews without exposing tokens in URLs,
  * and standardizes error handling with user-friendly Hebrew error messages.
  */
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+/** Normalized base API URL with any accidental trailing slashes stripped. */
+export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000')
+  .trim()
+  .replace(/\/+$/, '');
 
 /** Optional legacy Backoffice key (for backward compatibility with automated scripts). */
 const API_KEY = import.meta.env.VITE_API_KEY || '';

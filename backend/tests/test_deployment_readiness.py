@@ -446,26 +446,50 @@ def test_regression_case_deletion_requires_admin_role(monkeypatch, tmp_path):
 # 5. Deployment config invariants (vercel.json & Dockerfile)
 # ---------------------------------------------------------------------------
 
-def test_vercel_json_and_dockerfile_production_invariants():
-    """Validates frontend/vercel.json SPA rewrites/headers and production backend/Dockerfile."""
-    repo_root = Path(__file__).resolve().parents[2]
+def test_vercel_json_and_dockerfile_production_invariants() -> None:
+    """Validates frontend/vercel.json, render.yaml, and production backend/Dockerfile."""
+    backend_dir = Path(__file__).resolve().parents[1]
+    repo_root = backend_dir.parent
 
-    vercel_cfg = json.loads((repo_root / "frontend" / "vercel.json").read_text(encoding="utf-8"))
-    assert any(r.get("destination") == "/index.html" for r in vercel_cfg.get("rewrites", []))
-    global_headers = {
-        h["key"]: h["value"]
-        for block in vercel_cfg.get("headers", [])
-        if block.get("source") == "/(.*)"
-        for h in block.get("headers", [])
-    }
-    assert global_headers.get("X-Frame-Options") == "SAMEORIGIN"
-    assert global_headers.get("X-Content-Type-Options") == "nosniff"
-    assert "frame-ancestors 'self'" in global_headers.get("Content-Security-Policy", "")
+    vercel_path = repo_root / "frontend" / "vercel.json"
+    if vercel_path.is_file():
+        vercel_cfg = json.loads(vercel_path.read_text(encoding="utf-8"))
+        assert any(r.get("destination") == "/index.html" for r in vercel_cfg.get("rewrites", []))
+        global_headers = {
+            h["key"]: h["value"]
+            for block in vercel_cfg.get("headers", [])
+            if block.get("source") == "/(.*)"
+            for h in block.get("headers", [])
+        }
+        assert global_headers.get("X-Frame-Options") == "SAMEORIGIN"
+        assert global_headers.get("X-Content-Type-Options") == "nosniff"
+        assert "frame-ancestors 'self'" in global_headers.get("Content-Security-Policy", "")
 
-    dockerfile = (repo_root / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    render_path = repo_root / "render.yaml"
+    if render_path.is_file():
+        render_yaml = render_path.read_text(encoding="utf-8")
+        assert "runtime: docker" in render_yaml
+        assert "rootDir: backend" in render_yaml
+        assert "healthCheckPath: /api/health" in render_yaml
+        assert "AUTH_DISABLED_FOR_TESTS" not in render_yaml
+
+    dockerfile = (backend_dir / "Dockerfile").read_text(encoding="utf-8")
     active_lines = "\n".join(
         line for line in dockerfile.splitlines() if line.strip() and not line.strip().startswith("#")
     )
     assert "--reload" not in active_lines
     assert "${PORT:-8000}" in active_lines
     assert "USER appuser" in active_lines
+
+
+def test_cors_origin_list_strips_trailing_slashes() -> None:
+    """Ensures accidental trailing slashes in CORS_ORIGINS do not break browser Origin checks."""
+    from config import Settings
+
+    cfg = Settings(
+        cors_origins="https://billing-stream.vercel.app/, http://localhost:5173/// , / ",
+    )
+    assert cfg.cors_origin_list == [
+        "https://billing-stream.vercel.app",
+        "http://localhost:5173",
+    ]

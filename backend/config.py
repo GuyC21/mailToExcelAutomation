@@ -79,8 +79,8 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        """``CORS_ORIGINS`` (comma separated) as a cleaned list of allowed origins."""
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        """``CORS_ORIGINS`` (comma separated) normalized without trailing slashes."""
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip().rstrip("/")]
 
     @property
     def has_real_provider(self) -> bool:
