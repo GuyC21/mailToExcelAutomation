@@ -1,32 +1,39 @@
 /**
- * Login Page Component.
+ * Login Page Orchestrator Component.
  */
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../api/supabase';
 import { fetchDemoLoginStatus } from '../utils/authHelpers';
+import { clearLogoutReason, readLogoutReason } from '../utils/authStorage';
+import LoginForm from '../components/auth/LoginForm';
 import DemoLoginCard from '../components/auth/DemoLoginCard';
-import { Lock, Mail, AlertCircle, ArrowLeft, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Clock, ShieldCheck } from 'lucide-react';
 
 /**
- * Renders the Hebrew RTL login screen backed by Supabase GoTrue authentication.
+ * Orchestrates the Hebrew RTL login screen backed by Supabase GoTrue authentication,
+ * displaying session expiration notices and optional Demo Visitor access.
  * @component
  * @returns {JSX.Element}
  */
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const baseId = useId();
+  const [sessionNotice, setSessionNotice] = useState(() => readLogoutReason());
 
-  const { login, loginAsDemo } = useAuth();
+  const { login, loginAsDemo, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath = location.state?.from?.pathname || '/dashboard';
+
+  useEffect(() => {
+    // Clear persisted reason after mount so StrictMode double-renders still see it,
+    // while future manual page refreshes start clean.
+    clearLogoutReason();
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return undefined;
@@ -39,18 +46,21 @@ export default function LoginPage() {
     return () => controller.abort();
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMessage('');
-    setIsSubmitting(true);
+  const redirectAfterAuth = (res) => {
+    if (res?.profile && res.profile.status !== 'APPROVED') {
+      navigate('/pending-approval', { replace: true });
+    } else {
+      navigate(fromPath, { replace: true });
+    }
+  };
 
+  const handleLoginSubmit = async ({ email, password, rememberMe }) => {
+    setErrorMessage('');
+    setSessionNotice('');
+    setIsSubmitting(true);
     try {
-      const res = await login(email, password);
-      if (res?.profile && res.profile.status !== 'APPROVED') {
-        navigate('/pending-approval', { replace: true });
-      } else {
-        navigate(fromPath, { replace: true });
-      }
+      const res = await login(email, password, { rememberMe });
+      redirectAfterAuth(res);
     } catch (err) {
       setErrorMessage(err.message || 'שם משתמש או סיסמה שגויים');
     } finally {
@@ -60,14 +70,11 @@ export default function LoginPage() {
 
   const handleDemoLogin = async () => {
     setErrorMessage('');
+    setSessionNotice('');
     setIsDemoSubmitting(true);
     try {
       const res = await loginAsDemo();
-      if (res?.profile && res.profile.status !== 'APPROVED') {
-        navigate('/pending-approval', { replace: true });
-      } else {
-        navigate(fromPath, { replace: true });
-      }
+      redirectAfterAuth(res);
     } catch (err) {
       setErrorMessage(err.message || 'שגיאה בכניסה לחשבון הדמו');
     } finally {
@@ -93,6 +100,13 @@ export default function LoginPage() {
           </div>
         )}
 
+        {!isAuthenticated && sessionNotice && (
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 text-xs sm:text-sm animate-fade-in" role="status">
+            <Clock className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-600" />
+            <div className="flex-1 leading-relaxed">{sessionNotice}</div>
+          </div>
+        )}
+
         {errorMessage && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-700 text-sm animate-fade-in">
             <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
@@ -100,57 +114,11 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor={`${baseId}-email`} className="block text-xs font-semibold text-gray-700 mb-1.5 mr-1">
-              כתובת אימייל
-            </label>
-            <div className="relative">
-              <input
-                id={`${baseId}-email`}
-                type="email"
-                dir="ltr"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-                className="w-full px-4 py-3 pr-10 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition outline-none text-left"
-              />
-              <Mail className="w-4 h-4 text-gray-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor={`${baseId}-pass`} className="block text-xs font-semibold text-gray-700 mb-1.5 mr-1">
-              סיסמה
-            </label>
-            <div className="relative">
-              <input
-                id={`${baseId}-pass`}
-                type="password"
-                dir="ltr"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 pr-10 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition outline-none text-left"
-              />
-              <Lock className="w-4 h-4 text-gray-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || isDemoSubmitting || !isSupabaseConfigured}
-            className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium rounded-xl shadow-lg shadow-blue-100 flex items-center justify-center gap-2 transition disabled:opacity-60 disabled:cursor-not-allowed text-sm"
-          >
-            {isSubmitting ? (
-              <><RefreshCw className="w-4 h-4 animate-spin" /><span>מאמת נתונים...</span></>
-            ) : (
-              <><span>התחבר למערכת</span><ArrowLeft className="w-4 h-4" /></>
-            )}
-          </button>
-        </form>
+        <LoginForm
+          onSubmit={handleLoginSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isDemoSubmitting || !isSupabaseConfigured}
+        />
 
         {demoEnabled && isSupabaseConfigured && (
           <DemoLoginCard

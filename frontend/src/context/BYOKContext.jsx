@@ -4,7 +4,7 @@
  * Manages client-side session state for personal LLM API keys (Google Gemini & OpenAI).
  * Strictly persists keys in browser `sessionStorage` with zero server disk persistence.
  */
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { apiRequest } from '../api/client';
 import { BYOKContext } from './contexts';
 import { clearStoredKeys, persistStoredKeys, readStoredKeys } from '../utils/byokStorage';
@@ -42,6 +42,12 @@ export function BYOKProvider({ children }) {
     setVerificationFeedback(null);
     clearStoredKeys();
   }, []);
+
+  useEffect(() => {
+    const handleLoggedOut = () => clearKeys();
+    window.addEventListener('billingstream:logged_out', handleLoggedOut);
+    return () => window.removeEventListener('billingstream:logged_out', handleLoggedOut);
+  }, [clearKeys]);
 
   const verifyKey = useCallback(async (provider, apiKey) => {
     if (!apiKey || !apiKey.trim()) {

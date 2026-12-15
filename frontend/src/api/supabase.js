@@ -5,6 +5,7 @@
  * session renewal, and user registration against the Supabase GoTrue engine.
  */
 import { createClient } from '@supabase/supabase-js';
+import { adaptiveAuthStorage } from '../utils/authStorage';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -21,7 +22,8 @@ if (!isSupabaseConfigured) {
 
 /**
  * Singleton Supabase client instance.
- * Automatically persists session tokens in localStorage and handles token refresh.
+ * Persists session tokens via adaptiveAuthStorage (sessionStorage by default,
+ * localStorage only when "Remember me" is enabled) with bounded session expiry.
  */
 export const supabase = createClient(
   supabaseUrl || 'https://unconfigured.invalid',
@@ -31,6 +33,7 @@ export const supabase = createClient(
       persistSession: isSupabaseConfigured,
       autoRefreshToken: isSupabaseConfigured,
       detectSessionInUrl: isSupabaseConfigured,
+      storage: adaptiveAuthStorage,
     },
   },
 );

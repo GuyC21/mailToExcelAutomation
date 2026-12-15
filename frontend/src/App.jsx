@@ -12,6 +12,7 @@ import { BYOKProvider } from './context/BYOKContext';
 import Topbar from './components/layout/Topbar';
 import Footer from './components/layout/Footer';
 import BYOKModal from './components/byok/BYOKModal';
+import SessionTimeoutModal from './components/auth/SessionTimeoutModal';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import AdminRoute from './components/auth/AdminRoute';
 
@@ -40,6 +41,7 @@ function App() {
         <div className="min-h-screen bg-gray-50 flex flex-col font-sans w-full max-w-[100vw] overflow-x-hidden" dir="rtl">
           <Topbar />
           <BYOKModal />
+          <SessionTimeoutModal />
 
           <main className="flex-1 w-full max-w-7xl mx-auto p-[0.75rem] sm:p-[1rem] md:p-[1.5rem] lg:p-[2rem] flex flex-col items-center justify-start gap-[1rem] sm:gap-[1.5rem] md:gap-[2rem] overflow-x-hidden">
           <Routes>

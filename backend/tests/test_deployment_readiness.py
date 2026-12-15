@@ -100,6 +100,22 @@ def test_db_url_maps_sslmode_and_strips_libpq_query_params_for_asyncpg():
     assert dict(cfg_req.url.query) == {}
     assert cfg_req.connect_args["ssl"] == "require"
     assert cfg_req.connect_args["statement_cache_size"] == 0
+    assert cfg_req.connect_args["prepared_statement_cache_size"] == 0
+
+    cfg_port_only = build_async_engine_config(
+        "postgresql://postgres.ref:pw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres",
+        pg_driver="postgresql+asyncpg",
+    )
+    assert cfg_port_only.connect_args["ssl"] == "require"
+    assert cfg_port_only.connect_args["statement_cache_size"] == 0
+    assert cfg_port_only.connect_args["prepared_statement_cache_size"] == 0
+
+    cfg_direct = build_async_engine_config(
+        "postgresql://u:pw@db.example.com:5432/db?sslmode=require",
+        pg_driver="postgresql+asyncpg",
+    )
+    assert "statement_cache_size" not in cfg_direct.connect_args
+    assert "prepared_statement_cache_size" not in cfg_direct.connect_args
 
     cfg_full = build_async_engine_config(
         "postgresql://u:pw@db.example.com/db?sslmode=verify-full",
@@ -493,3 +509,68 @@ def test_cors_origin_list_strips_trailing_slashes() -> None:
         "https://billing-stream.vercel.app",
         "http://localhost:5173",
     ]
+
+
+def test_unhandled_exception_middleware_preserves_cors_and_sanitizes_500() -> None:
+    """Uncaught server errors inside CORSMiddleware return CORS-valid sanitized JSON 500s."""
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+
+    from api.error_middleware import UnhandledExceptionMiddleware
+
+    test_app = FastAPI()
+    test_app.add_middleware(UnhandledExceptionMiddleware)
+    test_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["https://billing-stream.vercel.app"],
+        allow_credentials=True,
+        allow_methods=["GET"],
+        allow_headers=["Authorization"],
+    )
+
+    @test_app.get("/boom")
+    async def _boom():
+        raise RuntimeError("prepared statement __asyncpg_stmt_14__ does not exist; secret=topsecret")
+
+    @test_app.get("/denied")
+    async def _denied():
+        raise HTTPException(status_code=403, detail="גישה נדחתה")
+
+    def _invoke(path: str):
+        sent = []
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "https",
+            "path": path,
+            "raw_path": path.encode("ascii"),
+            "query_string": b"",
+            "headers": [(b"origin", b"https://billing-stream.vercel.app")],
+        }
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        _run_coro(test_app(scope, receive, send))
+        start = next(m for m in sent if m["type"] == "http.response.start")
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in start["headers"]}
+        body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+        return start["status"], headers, json.loads(body.decode("utf-8"))
+
+    status_500, headers_500, payload_500 = _invoke("/boom")
+    assert status_500 == 500
+    assert headers_500.get("access-control-allow-origin") == "https://billing-stream.vercel.app"
+    assert "secret=topsecret" not in json.dumps(payload_500)
+    assert "__asyncpg_stmt_14__" not in json.dumps(payload_500)
+    assert isinstance(payload_500.get("detail"), str) and payload_500["detail"]
+
+    # Normal HTTPExceptions (401/403/404) must remain completely unaffected
+    status_403, headers_403, payload_403 = _invoke("/denied")
+    assert status_403 == 403
+    assert headers_403.get("access-control-allow-origin") == "https://billing-stream.vercel.app"
+    assert payload_403 == {"detail": "גישה נדחתה"}

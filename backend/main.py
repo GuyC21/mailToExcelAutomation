@@ -27,6 +27,7 @@ from api.routes import (
     regression,
     sandbox_status,
 )
+from api.error_middleware import UnhandledExceptionMiddleware
 from api.uploads import MB, BodySizeLimitMiddleware
 from config import get_settings
 from database import Base, async_session, engine
@@ -106,8 +107,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="BillingStream AI Automation API", lifespan=lifespan)
 
-# Added before CORS so CORS stays the outer layer and a 413 still carries CORS headers.
+# Added before CORS so CORS stays the outer layer and 413 / 500 responses still carry CORS headers.
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=get_settings().max_request_mb * MB)
+app.add_middleware(UnhandledExceptionMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

@@ -5,6 +5,7 @@
  * handles authenticated Blob downloads/previews without exposing tokens in URLs,
  * and standardizes error handling with user-friendly Hebrew error messages.
  */
+import { readStoredAccessToken } from '../utils/authStorage';
 /** Normalized base API URL with any accidental trailing slashes stripped. */
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000')
   .trim()
@@ -23,22 +24,15 @@ export function setAuthToken(token) {
 }
 
 /**
- * Retrieves the active JWT token, checking memory cache before Supabase localStorage.
- * @returns {string|null} Active JWT string or null if unauthenticated.
+ * Retrieves the active JWT token, checking memory cache before adaptive auth storage.
+ * @returns {string|null} Active JWT string or null if unauthenticated or expired.
  */
 export function getAuthToken() {
   if (_cachedToken) return _cachedToken;
-  try {
-    const sbKey = Object.keys(localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
-    if (sbKey) {
-      const data = JSON.parse(localStorage.getItem(sbKey) || '{}');
-      if (data?.access_token) {
-        _cachedToken = data.access_token;
-        return _cachedToken;
-      }
-    }
-  } catch {
-    // Ignore storage read errors
+  const stored = readStoredAccessToken();
+  if (stored) {
+    _cachedToken = stored;
+    return _cachedToken;
   }
   return null;
 }
@@ -80,7 +74,7 @@ async function performFetch(path, options = {}) {
     throw new Error('אין תקשורת עם השרת. ודא שה-Backend פועל.');
   }
   if (response.status === 401 && !path.startsWith('/api/auth/')) {
-    window.dispatchEvent(new CustomEvent('billingstream:auth_expired'));
+    window.dispatchEvent(new CustomEvent('billingstream:auth_expired', { detail: { reason: 'token_expired' } }));
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

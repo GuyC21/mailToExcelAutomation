@@ -183,7 +183,12 @@ def build_async_engine_config(
         if raw_sslmode:
             connect_args["ssl"] = _build_asyncpg_ssl_arg(raw_sslmode)
         if is_pgbouncer:
+            # Transaction poolers (PgBouncer / Supabase Supavisor on port 6543)
+            # multiplex transactions across distinct backend PostgreSQL PIDs, so
+            # both asyncpg's driver cache and SQLAlchemy's dialect LRU cache must
+            # be disabled to prevent stale "__asyncpg_stmt_N__ does not exist" errors.
             connect_args["statement_cache_size"] = 0
+            connect_args["prepared_statement_cache_size"] = 0
     elif final_driver == "postgresql+psycopg":
         query.pop("pgbouncer", None)
         if raw_sslmode:
