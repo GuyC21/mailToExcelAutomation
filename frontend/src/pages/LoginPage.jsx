@@ -4,8 +4,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useDemoAvailability } from '../hooks/useDemoAvailability';
 import { isSupabaseConfigured } from '../api/supabase';
-import { fetchDemoLoginStatus } from '../utils/authHelpers';
 import { clearLogoutReason, readLogoutReason } from '../utils/authStorage';
 import LoginForm from '../components/auth/LoginForm';
 import DemoLoginCard from '../components/auth/DemoLoginCard';
@@ -13,18 +13,21 @@ import { AlertCircle, Clock, ShieldCheck } from 'lucide-react';
 
 /**
  * Orchestrates the Hebrew RTL login screen backed by Supabase GoTrue authentication,
- * displaying session expiration notices and optional Demo Visitor access.
+ * displaying session expiration notices and cold-start resilient Demo Visitor access.
  * @component
  * @returns {JSX.Element}
  */
 export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
-  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [isSlowDemoWakeup, setIsSlowDemoWakeup] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [sessionNotice, setSessionNotice] = useState(() => readLogoutReason());
 
   const { login, loginAsDemo, isAuthenticated } = useAuth();
+  const { demoVisible, isWakingBackend, markDemoDisabled } = useDemoAvailability({
+    enabled: isSupabaseConfigured,
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath = location.state?.from?.pathname || '/dashboard';
@@ -33,17 +36,6 @@ export default function LoginPage() {
     // Clear persisted reason after mount so StrictMode double-renders still see it,
     // while future manual page refreshes start clean.
     clearLogoutReason();
-  }, []);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return undefined;
-    const controller = new AbortController();
-    fetchDemoLoginStatus(controller.signal)
-      .then((enabled) => setDemoEnabled(enabled))
-      .catch((err) => {
-        if (err?.name !== 'AbortError') setDemoEnabled(false);
-      });
-    return () => controller.abort();
   }, []);
 
   const redirectAfterAuth = (res) => {
@@ -71,14 +63,19 @@ export default function LoginPage() {
   const handleDemoLogin = async () => {
     setErrorMessage('');
     setSessionNotice('');
+    setIsSlowDemoWakeup(isWakingBackend);
     setIsDemoSubmitting(true);
     try {
-      const res = await loginAsDemo();
+      const res = await loginAsDemo({
+        onSlowWakeup: () => setIsSlowDemoWakeup(true),
+      });
       redirectAfterAuth(res);
     } catch (err) {
+      if (err?.status === 404) markDemoDisabled();
       setErrorMessage(err.message || 'שגיאה בכניסה לחשבון הדמו');
     } finally {
       setIsDemoSubmitting(false);
+      setIsSlowDemoWakeup(false);
     }
   };
 
@@ -120,10 +117,12 @@ export default function LoginPage() {
           disabled={isDemoSubmitting || !isSupabaseConfigured}
         />
 
-        {demoEnabled && isSupabaseConfigured && (
+        {demoVisible && isSupabaseConfigured && (
           <DemoLoginCard
             onDemoLogin={handleDemoLogin}
             isLoading={isDemoSubmitting}
+            isSlowWakeup={isSlowDemoWakeup}
+            isWakingBackend={isWakingBackend}
             disabled={isSubmitting || isDemoSubmitting}
           />
         )}

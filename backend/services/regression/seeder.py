@@ -189,12 +189,16 @@ def hydrate_suite_from_supabase(
         dest.relative_to(resolved_target)
         data = client.download_object(key)
         if data is not None:
-            dest.write_bytes(data)
+            # Atomic write via hidden temp sibling prevents half-written reads
+            # while background cloud hydration runs concurrently after startup.
+            tmp_dest = dest.with_name(f".{filename}.tmp")
+            tmp_dest.write_bytes(data)
+            tmp_dest.replace(dest)
             remote_filenames.add(filename)
             synced += 1
 
     for local_file in target.iterdir():
-        if not local_file.is_file() or local_file.name == "README.md":
+        if not local_file.is_file() or local_file.name == "README.md" or local_file.name.startswith("."):
             continue
         if local_file.name not in remote_filenames:
             local_file.unlink()

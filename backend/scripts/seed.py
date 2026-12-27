@@ -36,10 +36,17 @@ RECOMMENDED_PROMPT = """אתה מנתח טופסי התחשבנות, ריכוז�
 9. התעלם מפרטי חשבון בנק, חתימות והערות שיווקיות – הם אינם נדרשים."""
 
 
-async def seed_db() -> None:
-    """Ensures the recommended prompt and initial admin profile exist (idempotent)."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+async def seed_db(*, ensure_schema: bool = True) -> None:
+    """Ensures the recommended prompt and initial admin profile exist (idempotent).
+
+    Args:
+        ensure_schema: When ``True`` (standalone CLI default), runs
+            ``Base.metadata.create_all`` before seeding. Pass ``False`` from
+            FastAPI ``lifespan`` when schema initialization already executed.
+    """
+    if ensure_schema:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     async with async_session() as session:
         # Seed initial prompt if missing

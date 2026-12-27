@@ -98,13 +98,13 @@ export function AuthProvider({ children }) {
     session?.access_token ? fetchUserProfile(session.access_token) : null
   ), [session, fetchUserProfile]);
 
-  const loginAsDemo = useCallback(async () => {
+  const loginAsDemo = useCallback(async (options = {}) => {
     setAuthError(null);
     try {
       assertSupabaseConfigured(isSupabaseConfigured);
       clearLogoutReason();
       setPersistenceMode('session');
-      const demoData = await requestDemoSession();
+      const demoData = await requestDemoSession(options);
       initSessionMeta({ userId: demoData.profile?.id || null, isDemo: true });
       setAuthToken(demoData.access_token);
       const { data, error } = await supabase.auth.setSession({

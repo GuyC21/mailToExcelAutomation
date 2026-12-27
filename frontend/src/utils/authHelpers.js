@@ -2,6 +2,7 @@
  * Authentication error translation and profile synchronization helpers.
  */
 import { apiRequest, setAuthToken } from '../api/client';
+import { brokerDemoSessionWithWakeup, probeDemoStatusWithRetry } from './demoWakeup';
 
 /**
  * Translates raw Supabase GoTrue English errors into clear Hebrew notices.
@@ -66,23 +67,33 @@ export async function fetchCurrentUserProfile(accessToken) {
 }
 
 /**
- * Checks whether server-brokered Demo Visitor Login is enabled on the backend.
+ * Performs a single `GET /api/auth/demo-status` check without swallowing errors.
+ * @param {AbortSignal} [signal] - Optional abort signal for timeout/unmount cleanup.
+ * @returns {Promise<{ enabled?: boolean }>} Raw status response object.
+ */
+export function fetchDemoStatusPayload(signal) {
+  return apiRequest('/api/auth/demo-status', { method: 'GET', signal });
+}
+
+/**
+ * Checks whether server-brokered Demo Visitor Login is enabled on the backend,
+ * retrying across transient cold-start blips.
  * @param {AbortSignal} [signal] - Optional abort signal for unmount cleanup.
  * @returns {Promise<boolean>} True if Demo Visitor Login is available.
  */
 export async function fetchDemoLoginStatus(signal) {
-  try {
-    const data = await apiRequest('/api/auth/demo-status', { method: 'GET', signal });
-    return Boolean(data?.enabled);
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-    return false;
-  }
+  const result = await probeDemoStatusWithRetry({
+    fetchStatusFn: fetchDemoStatusPayload,
+    signal,
+  });
+  return Boolean(result.enabled);
 }
 
 /**
- * Requests a server-brokered pre-approved Demo Visitor session from FastAPI.
+ * Requests a server-brokered pre-approved Demo Visitor session from FastAPI,
+ * automatically waiting for cold-starting free-tier containers to wake up.
  * Zero demo credentials are stored or transmitted by the client.
+ * @param {{ signal?: AbortSignal, onSlowWakeup?: () => void }} [options] - Optional wake-up hooks.
  * @returns {Promise<{
  *   access_token: string,
  *   refresh_token: string,
@@ -91,8 +102,13 @@ export async function fetchDemoLoginStatus(signal) {
  *   profile: object,
  * }>} Authenticated Supabase tokens and Demo Visitor profile.
  */
-export async function requestDemoSession() {
-  return apiRequest('/api/auth/demo-login', { method: 'POST' });
+export async function requestDemoSession(options = {}) {
+  return brokerDemoSessionWithWakeup({
+    postDemoLoginFn: (signal) => apiRequest('/api/auth/demo-login', { method: 'POST', signal }),
+    fetchStatusFn: fetchDemoStatusPayload,
+    signal: options.signal,
+    onSlowWakeup: options.onSlowWakeup,
+  });
 }
 
 /**

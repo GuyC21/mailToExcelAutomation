@@ -574,3 +574,33 @@ def test_unhandled_exception_middleware_preserves_cors_and_sanitizes_500() -> No
     assert status_403 == 403
     assert headers_403.get("access-control-allow-origin") == "https://billing-stream.vercel.app"
     assert payload_403 == {"detail": "גישה נדחתה"}
+
+
+def test_deferred_cloud_warmup_isolates_demo_provisioning_errors(monkeypatch) -> None:
+    """Deferred startup cloud warmup logs non-fatal demo errors and still hydrates storage."""
+    import asyncio
+    import main as main_module
+    import services.auth.demo_service as demo_svc
+
+    events = []
+
+    class _DummySessionCtx:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    async def _boom_demo(_db):
+        events.append("demo_attempted")
+        raise RuntimeError("transient supabase admin timeout")
+
+    async def _ok_storage():
+        events.append("storage_hydrated")
+
+    monkeypatch.setattr(main_module, "async_session", lambda: _DummySessionCtx())
+    monkeypatch.setattr(demo_svc, "ensure_demo_user_provisioned", _boom_demo)
+    monkeypatch.setattr(main_module, "initialize_storage_and_suite", _ok_storage)
+
+    asyncio.run(main_module._run_deferred_cloud_warmup())
+    assert events == ["demo_attempted", "storage_hydrated"]

@@ -40,6 +40,7 @@ frontend/
 2. Configure environment variables in `frontend/.env` as needed:
    - `VITE_API_URL` (default `http://localhost:8000`)
    - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (when Supabase auth is enabled)
+   - `VITE_DEMO_LOGIN_ENABLED` (optional `true`/`false` non-secret UI hint; when `true`, renders the Guest/Demo Login card at `0 ms` without waiting on free-tier backend spin-up — zero demo credentials are ever placed in `VITE_*`)
 3. Install dependencies and run dev/checks:
    ```bash
    cd frontend

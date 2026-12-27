@@ -1,7 +1,8 @@
 """FastAPI application entry point."""
+import asyncio
 import contextlib
 import logging
-from typing import Any, AsyncIterator, Dict
+from typing import Any, AsyncIterator, Dict, Optional
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,7 +34,7 @@ from config import get_settings
 from database import Base, async_session, engine
 from services.excel_sync import sync_pending
 from services.ingestion_pipeline import get_extractor
-from services.regression.seeder import initialize_storage_and_suite
+from services.regression.seeder import initialize_storage_and_suite, seed_regression_suite_if_empty
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("billingstream")
@@ -61,6 +62,27 @@ def _sync_audit_schema(sync_conn) -> None:
             sync_conn.execute(text("ALTER TABLE document_ingestions ADD COLUMN created_by_id VARCHAR(36);"))
 
 
+async def _run_deferred_cloud_warmup() -> None:
+    """Executes external Supabase Admin and Storage synchronization in the background.
+
+    Deferred behind ``lifespan`` readiness so free-tier container hosts (Render)
+    pass ``/api/health`` checks immediately without waiting on multi-request
+    external HTTPS round-trips. ``POST /api/auth/demo-login`` independently
+    self-heals on demand if called before background provisioning finishes.
+    """
+    from services.auth.demo_service import ensure_demo_user_provisioned
+
+    try:
+        async with async_session() as demo_db:
+            await ensure_demo_user_provisioned(demo_db)
+    except Exception as exc:
+        logger.warning("Non-fatal error provisioning demo visitor account on startup: %s", type(exc).__name__)
+    try:
+        await initialize_storage_and_suite()
+    except Exception as exc:
+        logger.warning("Non-fatal error hydrating regression storage on startup: %s", type(exc).__name__)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Initializes database schema, seeds defaults, and validates Excel workbook state.
@@ -77,14 +99,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await conn.run_sync(_sync_audit_schema)
 
     from scripts.seed import seed_db
-    await seed_db()
-    from services.auth.demo_service import ensure_demo_user_provisioned
-    try:
-        async with async_session() as demo_db:
-            await ensure_demo_user_provisioned(demo_db)
-    except Exception as exc:
-        logger.warning("Non-fatal error provisioning demo visitor account on startup: %s", type(exc).__name__)
-    await initialize_storage_and_suite()
+    await seed_db(ensure_schema=False)
+    # Seed local bundled cases immediately (<2ms) so baseline files exist at t=0
+    # while remote Supabase Storage hydration runs non-blockingly after yield.
+    await asyncio.to_thread(seed_regression_suite_if_empty)
 
     async with async_session() as db:
         # Creates / validates the workbook (rebuilding it from the DB if it is
@@ -102,7 +120,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "/api/email/inbound webhooks fail closed (HTTP 503) until configured."
         )
     logger.info("Extraction providers: %s", get_extractor().provider_names)
-    yield
+
+    warmup_task: Optional[asyncio.Task[None]] = None
+    if settings.is_demo_configured or settings.use_supabase_storage:
+        warmup_task = asyncio.create_task(_run_deferred_cloud_warmup())
+    try:
+        yield
+    finally:
+        if warmup_task is not None and not warmup_task.done():
+            warmup_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await warmup_task
 
 
 app = FastAPI(title="BillingStream AI Automation API", lifespan=lifespan)

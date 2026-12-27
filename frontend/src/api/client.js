@@ -71,14 +71,18 @@ async function performFetch(path, options = {}) {
     response = await fetch(target, { ...options, headers: authHeaders(options.headers) });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
-    throw new Error('אין תקשורת עם השרת. ודא שה-Backend פועל.');
+    const netErr = new Error('אין תקשורת עם השרת. ודא שה-Backend פועל.');
+    netErr.isNetworkError = true;
+    throw netErr;
   }
   if (response.status === 401 && !path.startsWith('/api/auth/')) {
     window.dispatchEvent(new CustomEvent('billingstream:auth_expired', { detail: { reason: 'token_expired' } }));
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === 'string' ? body.detail : 'הבקשה נכשלה');
+    const httpErr = new Error(typeof body.detail === 'string' ? body.detail : 'הבקשה נכשלה');
+    httpErr.status = response.status;
+    throw httpErr;
   }
   return response;
 }
