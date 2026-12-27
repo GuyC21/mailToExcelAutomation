@@ -8,8 +8,10 @@ compatibility.
 from dataclasses import dataclass
 import ssl
 from typing import Any, Dict, Optional, Tuple, Union
+import uuid
 
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.pool import NullPool
 
 ALLOWED_SSL_MODES = frozenset({
     "disable",
@@ -184,11 +186,15 @@ def build_async_engine_config(
             connect_args["ssl"] = _build_asyncpg_ssl_arg(raw_sslmode)
         if is_pgbouncer:
             # Transaction poolers (PgBouncer / Supabase Supavisor on port 6543)
-            # multiplex transactions across distinct backend PostgreSQL PIDs, so
-            # both asyncpg's driver cache and SQLAlchemy's dialect LRU cache must
-            # be disabled to prevent stale "__asyncpg_stmt_N__ does not exist" errors.
+            # multiplex transactions across shared backend PostgreSQL PIDs without
+            # running DISCARD ALL. Disable both statement caches AND generate unique
+            # UUID statement names so SQLAlchemy's connection.prepare() calls never
+            # collide on sequential "__asyncpg_stmt_1__" names across rolling deploys.
             connect_args["statement_cache_size"] = 0
             connect_args["prepared_statement_cache_size"] = 0
+            connect_args["prepared_statement_name_func"] = (
+                lambda: f"__asyncpg_{uuid.uuid4().hex}__"
+            )
     elif final_driver == "postgresql+psycopg":
         query.pop("pgbouncer", None)
         if raw_sslmode:
@@ -197,10 +203,16 @@ def build_async_engine_config(
             connect_args["prepare_threshold"] = None
 
     normalized_url = url.set(drivername=final_driver, query=query)
-    pool_kwargs: Dict[str, Any] = {
-        "pool_pre_ping": True,
-        "pool_recycle": 300,
-    }
+    # Delegate connection pooling entirely to PgBouncer/Supavisor in transaction
+    # mode to avoid idle socket drops and cross-transaction statement GC closes.
+    pool_kwargs: Dict[str, Any] = (
+        {"poolclass": NullPool}
+        if is_pgbouncer
+        else {
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+        }
+    )
     return AsyncEngineConfig(
         url=normalized_url,
         connect_args=connect_args,

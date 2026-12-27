@@ -93,6 +93,8 @@ def test_db_url_rewrites_postgres_schemes_and_preserves_password():
 
 def test_db_url_maps_sslmode_and_strips_libpq_query_params_for_asyncpg():
     """sslmode, channel_binding, and pgbouncer strip from query and map to asyncpg connect_args."""
+    from sqlalchemy.pool import NullPool
+
     cfg_req = build_async_engine_config(
         "postgresql://u:pw@db.example.com:6543/db?sslmode=require&channel_binding=require&pgbouncer=true",
         pg_driver="postgresql+asyncpg",
@@ -101,6 +103,9 @@ def test_db_url_maps_sslmode_and_strips_libpq_query_params_for_asyncpg():
     assert cfg_req.connect_args["ssl"] == "require"
     assert cfg_req.connect_args["statement_cache_size"] == 0
     assert cfg_req.connect_args["prepared_statement_cache_size"] == 0
+    name_fn_req = cfg_req.connect_args["prepared_statement_name_func"]
+    assert callable(name_fn_req) and name_fn_req() != name_fn_req()
+    assert cfg_req.pool_kwargs == {"poolclass": NullPool}
 
     cfg_port_only = build_async_engine_config(
         "postgresql://postgres.ref:pw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres",
@@ -109,6 +114,10 @@ def test_db_url_maps_sslmode_and_strips_libpq_query_params_for_asyncpg():
     assert cfg_port_only.connect_args["ssl"] == "require"
     assert cfg_port_only.connect_args["statement_cache_size"] == 0
     assert cfg_port_only.connect_args["prepared_statement_cache_size"] == 0
+    name_fn_port = cfg_port_only.connect_args["prepared_statement_name_func"]
+    assert callable(name_fn_port) and name_fn_port().startswith("__asyncpg_")
+    assert name_fn_port() != name_fn_port()
+    assert cfg_port_only.pool_kwargs == {"poolclass": NullPool}
 
     cfg_direct = build_async_engine_config(
         "postgresql://u:pw@db.example.com:5432/db?sslmode=require",
@@ -116,6 +125,8 @@ def test_db_url_maps_sslmode_and_strips_libpq_query_params_for_asyncpg():
     )
     assert "statement_cache_size" not in cfg_direct.connect_args
     assert "prepared_statement_cache_size" not in cfg_direct.connect_args
+    assert "prepared_statement_name_func" not in cfg_direct.connect_args
+    assert cfg_direct.pool_kwargs == {"pool_pre_ping": True, "pool_recycle": 300}
 
     cfg_full = build_async_engine_config(
         "postgresql://u:pw@db.example.com/db?sslmode=verify-full",
