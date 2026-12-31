@@ -8,6 +8,8 @@ import contextlib
 from datetime import datetime, timezone
 import os
 from pathlib import Path
+import re
+import shutil
 import tempfile
 from typing import Iterator, Optional, Tuple
 import uuid
@@ -18,6 +20,31 @@ from services.storage.supabase_client import SupabaseStorageClient, validate_obj
 
 _SUPABASE_URI_PREFIX = "supabase://"
 _ALLOWED_EXTENSIONS = frozenset({".pdf", ".png", ".jpg", ".jpeg", ".webp"})
+_UNSAFE_LEAF_CHARS = re.compile(r"[^\w.\- ()]", re.UNICODE)
+
+
+def _safe_temp_leaf(original_filename: Optional[str], fallback_ext: str) -> str:
+    """Sanitizes an untrusted filename into a safe single-segment leaf name.
+
+    Preserves Hebrew letters and common punctuation (such as ``תקול`` or
+    ``error`` markers used by ``MockProvider`` and provider metadata) while
+    stripping path separators and traversal tokens.
+
+    Args:
+        original_filename: Caller-supplied original filename.
+        fallback_ext: Allowlisted file extension used when the stem has none.
+
+    Returns:
+        Sanitized filename guaranteed not to traverse directories.
+    """
+    raw_base = os.path.basename((original_filename or "").replace("\\", "/")).strip()
+    cleaned = _UNSAFE_LEAF_CHARS.sub("_", raw_base).strip(". ")[:120]
+    if not cleaned:
+        return f"document{fallback_ext}"
+    current_ext = Path(cleaned).suffix.lower()
+    if current_ext not in _ALLOWED_EXTENSIONS:
+        return f"{cleaned}{fallback_ext}"
+    return cleaned
 
 
 def parse_supabase_uri(stored_path: Optional[str]) -> Optional[Tuple[str, str]]:
@@ -145,28 +172,32 @@ class SupabaseDocumentStorage:
         content: bytes,
         original_filename: str,
     ) -> Iterator[str]:
-        """Materializes an ephemeral local temp file and unlinks it on exit.
+        """Materializes an isolated temp file preserving the sanitized filename.
 
-        Closes the file handle prior to yielding so Windows and Linux readers
-        (such as Gemini/OpenAI extraction providers) can reopen the path cleanly.
+        Using an isolated temporary directory rather than a random temporary
+        filename ensures downstream providers (such as ``MockProvider`` defect
+        detection and ``OpenAIProvider`` attachment metadata) observe the real
+        sanitized basename while cleaning up deterministically on exit.
+
+        Args:
+            stored_path: Remote ``supabase://`` storage URI (unused locally).
+            content: Raw validated document bytes.
+            original_filename: Caller-supplied original filename.
+
+        Yields:
+            Absolute path to the readable temporary file inside an isolated directory.
         """
         _ = stored_path
         ext = Path(original_filename or "").suffix.lower()
         if ext not in _ALLOWED_EXTENSIONS:
             ext = ".bin"
-        tmp_path: Optional[str] = None
+        leaf_name = _safe_temp_leaf(original_filename, ext)
+        tmp_dir = tempfile.mkdtemp(prefix="bs_extract_")
         try:
-            with tempfile.NamedTemporaryFile(
-                prefix="bs_extract_",
-                suffix=ext,
-                delete=False,
-            ) as tmp:
-                tmp.write(content)
-                tmp_path = tmp.name
-            yield tmp_path
+            dir_root = Path(tmp_dir).resolve()
+            target_path = (dir_root / leaf_name).resolve()
+            target_path.relative_to(dir_root)
+            target_path.write_bytes(content)
+            yield str(target_path)
         finally:
-            if tmp_path:
-                try:
-                    os.unlink(tmp_path)
-                except FileNotFoundError:
-                    pass
+            shutil.rmtree(tmp_dir, ignore_errors=True)

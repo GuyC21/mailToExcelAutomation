@@ -1,0 +1,44 @@
+{
+  "document_type": "טופס התחשבנות זמני",
+  "document_number": null,
+  "document_date": null,
+  "billing_period_start": null,
+  "billing_period_end": null,
+  "due_date": null,
+  "supplier_name": "א.ב. הנדסת מיזוג אוויר ואחזקת מבנים",
+  "supplier_tax_id": "039481221",
+  "customer_name": "גולדנקייר שירותי סיעוד ורפואה בע\"מ",
+  "currency": "ILS",
+  "payment_terms": null,
+  "line_items": [
+    {
+      "line_number": 1,
+      "service_date": "2026-08-03",
+      "description": "החלפת מדחס מרכזי במערכת צ'ילר ראשית כולל פירוק והרכבה",
+      "quantity": 1.0,
+      "unit_price": 6400.0,
+      "line_total": 6400.0
+    },
+    {
+      "line_number": 2,
+      "service_date": "2026-08-11",
+      "description": "ניקוי סוללות, שטיפת פילטרים וחיטוי תעלות ב-35 חדרי אשפוז",
+      "quantity": 35.0,
+      "unit_price": 90.0,
+      "line_total": 3150.0
+    },
+    {
+      "line_number": 3,
+      "service_date": "2026-08-26",
+      "description": "איתור דליפת גז בצנרת גג ומילוי גז פריאון R410A (לפי משקל)",
+      "quantity": 1.0,
+      "unit_price": null,
+      "line_total": null
+    }
+  ],
+  "subtotal": 9550.0,
+  "vat_rate": 17.0,
+  "vat_amount": null,
+  "total_amount": null,
+  "extraction_notes": []
+}

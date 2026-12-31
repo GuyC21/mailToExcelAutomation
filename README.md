@@ -1,5 +1,7 @@
 # BillingStream AI — Automated Invoice Ingestion & Financial Control
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-billing--stream.vercel.app-2563EB?style=flat&logo=vercel&logoColor=white)](https://billing-stream.vercel.app)
+[![API Docs](https://img.shields.io/badge/Swagger_API-Render-46E3B7?style=flat&logo=fastapi&logoColor=black)](https://billing-stream-api.onrender.com/docs)
 [![CI](https://github.com/GuyC21/mailToExcelAutomation/actions/workflows/ci.yml/badge.svg)](https://github.com/GuyC21/mailToExcelAutomation/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi&logoColor=white)
@@ -8,6 +10,24 @@
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
 **BillingStream AI** is a full-stack financial automation platform that ingests supplier emails containing Hebrew reconciliation forms and invoices, transcribes structured billing data using multimodal LLMs, deterministically audits every line item and VAT calculation in code, maintains an authoritative PostgreSQL audit ledger, and projects validated records into a locked, RTL-formatted Excel master workbook (`BillingStream_Master.xlsx`).
+
+> [!TIP]
+> **Try the Live Demo in 10 Seconds (No Signup or API Key Needed):**
+> Open **[https://billing-stream.vercel.app](https://billing-stream.vercel.app)** and click **"כניסה מהירה כמשתמש דמו"** (*One-Click Demo Visitor Login*). Browse real Hebrew invoices, deterministic validation warnings, prompt versions, and the live Excel ledger immediately — or upload any sample PDF from [`data/samples/`](data/samples) in `/sandbox` at zero token cost.
+
+## Product Tour
+
+| Financial Control Dashboard (`/dashboard`) | Email Simulator & Live RTL Excel Ledger (`/sandbox`) |
+|---|---|
+| ![Financial Dashboard](docs/screenshots/dashboard-overview.png) | ![Sandbox and Live Excel Ledger](docs/screenshots/sandbox-excel-ledger.png) |
+| *Currency-isolated operational KPIs, supplier rankings, validation distribution, and 1-click `.xlsx` export.* | *End-to-end email/file ingestion simulator paired with a live preview of the DB-stamped RTL master workbook.* |
+
+<details>
+<summary><strong>Prompt Versioning & Hardcoded System Envelope (<code>/prompts</code>)</strong></summary>
+
+![Prompt Management and System Envelope](docs/screenshots/prompt-versioning.png)
+*Immutable business prompt history editable by finance operators while JSON schema, verbatim transcription rules, and prompt-injection guards stay locked in engineering's System Envelope.*
+</details>
 
 ## Key Capabilities
 
@@ -114,7 +134,7 @@ Use this mode to evaluate the FastAPI endpoints, Swagger docs, and email ingesti
 
 New user registrations are intentionally gated behind administrator approval (`PENDING` → `APPROVED`). To let recruiters and reviewers test the live application immediately without exposing admin access or credentials in frontend JavaScript, BillingStream supports a **server-brokered Demo Visitor Login**:
 
-- **How to use**: Click **"כניסה מהירה כמשתמש דמו"** on `/login` (or use the fallback switch button on `/pending-approval`).
+- **How to use**: Open **[https://billing-stream.vercel.app/login](https://billing-stream.vercel.app/login)** and click **"כניסה מהירה כמשתמש דמו"** (or use the fallback switch button on `/pending-approval`).
 - **Zero Client Secrets**: No demo email or password is ever embedded in `VITE_*` variables, `frontend/dist/`, Git, or this `README`. The backend endpoint `POST /api/auth/demo-login` (protected by IP-only + global sliding-window rate limiters) brokers a standard Supabase `role = USER` session strictly from server-side environment variables (`DEMO_LOGIN_ENABLED=true`, `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD`, `DEMO_USER_FULL_NAME`), and automatically restores credentials if tampered with.
 - **Scoped Demo Permissions**:
 
@@ -130,16 +150,19 @@ New user registrations are intentionally gated behind administrator approval (`P
 | **Admin** (`/admin/users`) | **Hidden & Blocked (`403`)** — restricted exclusively to `role = ADMIN` |
 
 ### Accessing the Services
-- **Frontend (Backoffice UI):** [http://localhost:5173](http://localhost:5173)
-- **Backend API (Swagger Docs):** [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Database:** `localhost:5432` (User: `postgres`, Password: `postgres`, DB: `billingstream`)
+- **Live Production UI (Vercel):** [https://billing-stream.vercel.app](https://billing-stream.vercel.app)
+- **Live Backend API (Swagger Docs on Render):** [https://billing-stream-api.onrender.com/docs](https://billing-stream-api.onrender.com/docs) *(Note: free-tier container may take ~30s on initial cold wake-up)*
+- **Local Frontend (Docker / Vite):** [http://localhost:5173](http://localhost:5173)
+- **Local Backend API (Swagger Docs):** [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Local Database:** `localhost:5432` (User: `postgres`, Password: `postgres`, DB: `billingstream`)
 
 ## Project Structure
 - `/backend`: FastAPI Python server (LLM integration, deterministic validation, Excel projection, API routes).
 - `/frontend`: React + Vite + Tailwind CSS (RTL layout for Hebrew).
+- `/docs/screenshots`: UI showcase screenshots embedded in documentation.
 - `/data`: Mounted volume for storing generated workbooks, sample forms, and regression cases.
-  - `/data/samples`: Sample PDF/image forms and `.eml` payloads for sandbox testing.
-  - `/data/regression_suite`: Ground-truth JSONs and test documents for regression testing.
+  - `/data/samples`: 5 sample Hebrew PDF settlement forms (2 valid layouts + 3 distinct arithmetic/VAT/missing-field defects) and a multi-attachment `.eml` payload for sandbox testing.
+  - `/data/regression_suite`: All 5 canonical ground-truth JSON + PDF pairs (`MadiFarm1`, `shl_valid`, `CleanTech`, `AB_Mizug`, `Shefa_Catering`) mirrored in `backend/seed_data/regression_suite/`.
 
 ## Ingestion & Validation Pipeline
 

@@ -57,10 +57,9 @@ async def get_dashboard_stats(
 ) -> Dict[str, Any]:
     """Fetches aggregated statistics for the financial dashboard.
 
-    Note: For this prototype/demo, data is fetched and aggregated in Python because
-    aggregating inside JSON columns using SQLite is complex and less portable.
-    In a high-volume production environment, this should be pushed down to the
-    database via SQL aggregates or a materialized view.
+    Aggregates projected columns in Python to preserve identical JSON extraction
+    semantics across PostgreSQL and offline SQLite test suites without relying on
+    dialect-specific JSON operators.
 
     Args:
         scope (str): ``operational`` (default) or ``all``.

@@ -18,9 +18,9 @@ reused from ``services.extraction.extractor.DocumentExtractor`` rather than
 re-implemented here, so a regression run exercises exactly the same code path
 production ingestion does, with the *prompt under evaluation* (the active one
 by default, or any stored version - that is how a prompt change is checked
-before it is activated). The provider is pinned to a single one - Gemini per
-the Sprint 3 spec, OpenAI only when Gemini is not configured - so two runs
-compare prompts, not whichever provider happened to answer. The report
+before it is activated). The provider is pinned to a single configured engine
+(Gemini primary, falling back to OpenAI only when Gemini is not configured) so
+two runs compare prompts, not whichever provider happened to answer. The report
 records the prompt, provider and model actually used.
 
 A case passes only if its score reaches the threshold AND no critical field

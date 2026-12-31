@@ -1,0 +1,44 @@
+{
+  "document_type": "חשבונית ריכוז",
+  "document_number": "SH-2026-9912",
+  "document_date": "2026-09-02",
+  "billing_period_start": "2026-08-01",
+  "billing_period_end": "2026-08-31",
+  "due_date": null,
+  "supplier_name": "שפע טעמים – הסעדה וקייטרינג למוסדות רפואיים בע\"מ",
+  "supplier_tax_id": "511209844",
+  "customer_name": "גולדנקייר שירותי סיעוד ורפואה בע\"מ",
+  "currency": "ILS",
+  "payment_terms": "שוטף + 30",
+  "line_items": [
+    {
+      "line_number": 1,
+      "service_date": "2026-08-10",
+      "description": "מנות צהריים חמות מותאמות (דל נתרן / מרקם טחון) – עשרת ראשונה",
+      "quantity": 400.0,
+      "unit_price": 28.0,
+      "line_total": 11200.0
+    },
+    {
+      "line_number": 2,
+      "service_date": "2026-08-20",
+      "description": "מארזי ארוחות בוקר וערב אישיים למחלקת שיקום ותשושי נפש",
+      "quantity": 250.0,
+      "unit_price": 16.0,
+      "line_total": 4800.0
+    },
+    {
+      "line_number": 3,
+      "service_date": "2026-08-31",
+      "description": "אספקת פורמולות העשרה תזונתית ואבקות חלבון קליניות",
+      "quantity": 60.0,
+      "unit_price": 45.0,
+      "line_total": 2700.0
+    }
+  ],
+  "subtotal": 18700.0,
+  "vat_rate": 17.0,
+  "vat_amount": 3366.0,
+  "total_amount": 22066.0,
+  "extraction_notes": []
+}

@@ -178,17 +178,23 @@ def test_redact_db_url_never_exposes_passwords():
 # ---------------------------------------------------------------------------
 
 def test_bundled_seed_dir_has_all_sample_cases():
-    """backend/seed_data/regression_suite contains valid CleanTech, MadiFarm1, shl_valid pairs."""
+    """backend/seed_data/regression_suite contains all five canonical ground-truth pairs."""
     seed_path = bundled_seed_dir()
     cases, warnings = discover_cases(seed_path)
     assert warnings == []
-    assert {c.name for c in cases} == {"CleanTech", "MadiFarm1", "shl_valid"}
+    assert {c.name for c in cases} == {
+        "AB_Mizug",
+        "CleanTech",
+        "MadiFarm1",
+        "Shefa_Catering",
+        "shl_valid",
+    }
 
 
 def test_seed_regression_suite_if_empty_is_idempotent(tmp_path):
     """Seeds empty directories once and never overwrites existing files."""
     seeded = seed_regression_suite_if_empty(target_dir=tmp_path)
-    assert seeded == 3
+    assert seeded == 5
     marker = tmp_path / "shl_valid_expected.json"
     marker.write_text('{"custom": true}', encoding="utf-8")
 
@@ -408,10 +414,17 @@ def test_regression_cloud_sync_and_hydration_preserves_admin_deletes(tmp_path, m
     assert "regression_suite/custom_case.pdf" in state["objects"]
     assert "regression_suite/custom_case_expected.json" in state["objects"]
 
-    # 2. Simulate ephemeral disk wipe -> fresh directory hydrates all 4 cases from Supabase
+    # 2. Simulate ephemeral disk wipe -> fresh directory hydrates all 6 cases from Supabase
     wiped_dir = tmp_path / "ephemeral_reboot"
     hydrate_suite_from_supabase(client, wiped_dir)
-    assert {c.name for c in discover_cases(wiped_dir)[0]} == {"CleanTech", "MadiFarm1", "shl_valid", "custom_case"}
+    assert {c.name for c in discover_cases(wiped_dir)[0]} == {
+        "AB_Mizug",
+        "CleanTech",
+        "MadiFarm1",
+        "Shefa_Catering",
+        "shl_valid",
+        "custom_case",
+    }
 
     # 3. Admin deletes custom_case -> deleted both locally and remotely
     monkeypatch.setattr(labeling, "suite_dir", lambda: wiped_dir)

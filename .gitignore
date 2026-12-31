@@ -55,6 +55,7 @@ out/
 .cache/
 
 # OS & Editor specific files
+.worktrees/
 .DS_Store
 .DS_Store?
 ._*

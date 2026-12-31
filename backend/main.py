@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Yields:
         Control back to FastAPI for the duration of the application lifecycle.
     """
-    # create_all is fine for this demo; production would use Alembic migrations.
+    # Idempotent schema bootstrap + additive audit-column sync for existing deployments.
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_sync_audit_schema)

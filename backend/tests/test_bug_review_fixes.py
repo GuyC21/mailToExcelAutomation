@@ -1,8 +1,9 @@
-"""Regression tests for the Sprint 3 bug review (findings B01-B17).
+"""Security, idempotency, and workbook-integrity regression test suite (cases B01-B17).
 
-Each test reproduces the trigger described in the review and asserts the
-acceptance check, so a fix cannot silently regress. Runs offline (mock
-provider / stub providers), on the shared test database from ``conftest``.
+Each test reproduces a specific boundary condition (webhook replay, foreign
+workbook replacement, formula injection, streaming size caps, and fail-closed
+auth) so fixes cannot silently regress. Runs offline on the shared test
+database from ``conftest``.
 """
 import asyncio
 import base64

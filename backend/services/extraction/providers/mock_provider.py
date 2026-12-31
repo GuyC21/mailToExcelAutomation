@@ -5,11 +5,14 @@ Only used when NO real provider is configured, and always recorded as engine
 Files whose name contains "error" / "תקול" get a deliberate arithmetic error so
 the validation layer can be demonstrated offline.
 """
+import hashlib
 import json
 import os
 import time
+from typing import Optional
 
 from services.extraction.providers.base import ExtractionProvider, ProviderResponse
+from services.extraction.providers.mock_catalog import get_mock_document_by_sha256
 
 _VALID_DOC = {
     "document_type": "טופס התחשבנות ספק (MOCK)",
@@ -36,11 +39,29 @@ _VALID_DOC = {
 }
 
 
+def _file_sha256(file_path: str) -> Optional[str]:
+    """Computes the SHA-256 hex digest of ``file_path`` if readable on disk.
+
+    Args:
+        file_path: Path to the local file being extracted.
+
+    Returns:
+        Lowercase SHA-256 hex string, or ``None`` if the path does not exist.
+    """
+    try:
+        with open(file_path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
 class MockProvider(ExtractionProvider):
-    """Returns canned JSON after a short simulated latency.
-    
-    Useful for testing UI loading states and local environment setup without
-    needing real AI provider credentials.
+    """Returns deterministic JSON after a short simulated latency.
+
+    Matches known sample documents by SHA-256 content digest so offline and
+    Demo Visitor runs reflect the actual uploaded supplier form (including its
+    real validation defects), falling back to a generic mock invoice for
+    arbitrary files.
     """
 
     name: str = "mock"
@@ -54,7 +75,7 @@ class MockProvider(ExtractionProvider):
         return True
 
     def extract(self, system_prompt: str, file_path: str, mime_type: str) -> ProviderResponse:
-        """Simulates an extraction by returning a fixed JSON document.
+        """Simulates an extraction by returning a deterministic JSON document.
 
         Args:
             system_prompt: The system instructions (ignored by mock).
@@ -64,7 +85,13 @@ class MockProvider(ExtractionProvider):
         Returns:
             A ProviderResponse containing the canned JSON string and the 'mock' model identifier.
         """
+        _ = system_prompt, mime_type
         time.sleep(1.0)  # Lets the UI show its loading state realistically.
+        digest = _file_sha256(file_path)
+        catalog_doc = get_mock_document_by_sha256(digest) if digest else None
+        if catalog_doc is not None:
+            return ProviderResponse(raw_text=json.dumps(catalog_doc, ensure_ascii=False), model="mock")
+
         document = json.loads(json.dumps(_VALID_DOC))
         name = os.path.basename(file_path).lower()
         if "error" in name or "תקול" in name:
