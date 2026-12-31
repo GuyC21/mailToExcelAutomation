@@ -71,7 +71,7 @@ Ensure you have Docker and Docker Compose installed, then clone the repository a
 
 ### Option 1 — Full Stack with Backoffice UI (Recommended)
 
-Use this mode to run the complete React Backoffice UI (`/dashboard`, `/sandbox`, `/review`, `/prompts`, `/regression`, `/labeling`, `/admin/users`) alongside the FastAPI backend and PostgreSQL.
+Use this mode to run the complete React Backoffice UI (`/dashboard`, `/sandbox`, `/review`, `/prompts`, `/regression`, `/labeling`, `/settings`, `/admin/users`) alongside the FastAPI backend and PostgreSQL.
 
 1. Create `.env` from the template:
    ```bash
@@ -126,6 +126,7 @@ New user registrations are intentionally gated behind administrator approval (`P
 | **Prompts** (`/prompts`) | **View-Only** — browse all prompt versions and inspect the full System Envelope; Create, Enhance, Activate & Delete are visible & locked (`403`) |
 | **Regression** (`/regression`) | **View-Only** — browse Run History and run interactive A/B Comparisons; triggering live runs & deleting history are visible & locked (`403`) |
 | **Labeling** (`/labeling`) | **View-Only** — inspect Ground-Truth cases and side-by-side PDFs; saving/overwriting cases is visible & locked (`403`) |
+| **Settings** (`/settings`) | **View-Only** — inspect account settings; changing password & deleting user/data are visible & locked (`403`) |
 | **Admin** (`/admin/users`) | **Hidden & Blocked (`403`)** — restricted exclusively to `role = ADMIN` |
 
 ### Accessing the Services

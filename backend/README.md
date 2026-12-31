@@ -16,6 +16,7 @@ The backend is organized into several key services:
 ## API Structure
 
 - `GET /api/auth/me`, `POST /api/auth/sync-profile`, `GET/PATCH /api/admin/users*`: Supabase JWT user sync and admin approval/suspension RBAC.
+- `POST /api/account/password`, `DELETE /api/account`: Self-service password change (with current-password re-authentication) and complete multi-layer user & data erasure (locked `403` for Demo Visitor).
 - `POST /api/llm/verify-key`: Verify ephemeral BYOK Gemini or OpenAI credentials (`X-Gemini-API-Key` / `X-OpenAI-API-Key`).
 - `POST /api/email/inbound*`: Production webhook endpoints for incoming supplier emails (`X-Inbound-Token` or `X-API-Key`).
 - `POST /api/email/simulate*`: Sandbox email simulation endpoints (strictly isolated to BYOK or MockProvider).

@@ -18,7 +18,7 @@ import { ADMIN_NAV_ITEM, SECONDARY_NAV_ITEMS } from './navConfig';
  * @returns {JSX.Element}
  */
 export default function Topbar() {
-  const { isAuthenticated, isAdmin, isDemo, profile, user, logout } = useAuth();
+  const { isAuthenticated, isApproved, isAdmin, isDemo, profile, user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -85,9 +85,11 @@ export default function Topbar() {
                   roleLabel={roleLabel}
                   isAdmin={isAdmin}
                   isDemo={isDemo}
+                  isApproved={isApproved}
                   isOpen={isUserDropdownOpen}
                   onToggle={toggleUserDropdown}
                   dropdownRef={userDropdownRef}
+                  onNavigate={closeAllMenus}
                   onLogout={handleLogout}
                 />
 
@@ -122,6 +124,7 @@ export default function Topbar() {
         isAuthenticated={isAuthenticated}
         isAdmin={isAdmin}
         isDemo={isDemo}
+        isApproved={isApproved}
         userInitial={userInitial}
         displayName={displayName}
         email={user?.email}

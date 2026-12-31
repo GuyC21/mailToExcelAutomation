@@ -1,5 +1,5 @@
 """Audit-trail table for inbound emails received by the ingestion webhook."""
-from sqlalchemy import JSON, Column, DateTime, Integer, String, Text
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -7,7 +7,7 @@ from database import Base
 
 
 class InboundEmail(Base):
-    """One email received by the inbound webhook (headers + body).
+    """One email received by the inbound webhook or Sandbox simulator (headers + body).
 
     Attributes:
         id: Primary key identifier.
@@ -20,6 +20,7 @@ class InboundEmail(Base):
         body_text: Extracted plain/HTML body text.
         headers: Full email header dictionary.
         received_at: UTC timestamp when the email was persisted.
+        created_by_id: UUID of the user who simulated this email in Sandbox (NULL for webhooks).
         documents: Linked ``DocumentIngestion`` attachments extracted from this email.
     """
 
@@ -35,5 +36,12 @@ class InboundEmail(Base):
     body_text = Column(Text)
     headers = Column(JSON)
     received_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_by_id = Column(
+        String(36),
+        ForeignKey("user_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="UUID of the user who simulated this email (Sandbox only; NULL for production webhooks)",
+    )
 
     documents = relationship("DocumentIngestion", back_populates="email")

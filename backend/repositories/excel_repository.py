@@ -197,38 +197,60 @@ class ExcelRepository:
             self._save(workbook)
             return [r["ingestion_id"] for r in records]
 
+    def delete_records(self, ingestion_ids: Iterable[int]) -> int:
+        """Deletes multiple documents and all of their charge lines in one atomic save.
+
+        Args:
+            ingestion_ids: Collection of document ingestion primary keys to remove.
+
+        Returns:
+            Count of document rows removed from the master workbook.
+        """
+        target_ids = {int(doc_id) for doc_id in ingestion_ids if doc_id is not None}
+        if not target_ids:
+            return 0
+
+        with self._lock:
+            if not os.path.exists(self.file_path):
+                return 0
+            workbook = load_workbook(self.file_path)
+            documents, lines = workbook[DOCUMENTS_SHEET], workbook[LINES_SHEET]
+
+            docs_to_delete = [
+                idx
+                for idx, row in enumerate(documents.iter_rows(min_row=2, max_col=1, values_only=True), start=2)
+                if row[0] in target_ids
+            ]
+            lines_to_delete = [
+                idx
+                for idx, row in enumerate(lines.iter_rows(min_row=2, max_col=1, values_only=True), start=2)
+                if row[0] in target_ids
+            ]
+
+            if not docs_to_delete and not lines_to_delete:
+                workbook.close()
+                return 0
+
+            for idx in reversed(docs_to_delete):
+                documents.delete_rows(idx)
+            for idx in reversed(lines_to_delete):
+                lines.delete_rows(idx)
+
+            for sheet in (documents, lines):
+                sheet.auto_filter.ref = sheet.dimensions
+            self._save(workbook)
+            return len(docs_to_delete)
+
     def delete_record(self, ingestion_id: int) -> bool:
-        """Deletes a document and its lines from the workbook.
+        """Deletes a single document and its lines from the workbook.
+
+        Args:
+            ingestion_id: Document ingestion primary key to remove.
 
         Returns:
             True if deleted, False if not found.
         """
-        with self._lock:
-            workbook = load_workbook(self.file_path)
-            documents, lines = workbook[DOCUMENTS_SHEET], workbook[LINES_SHEET]
-            
-            # Find document row
-            doc_row_idx = None
-            for idx, row in enumerate(documents.iter_rows(min_row=2, max_col=1, values_only=True), start=2):
-                if row[0] == ingestion_id:
-                    doc_row_idx = idx
-                    break
-                    
-            if doc_row_idx is not None:
-                documents.delete_rows(doc_row_idx)
-                
-                lines_to_delete = []
-                for idx, row in enumerate(lines.iter_rows(min_row=2, max_col=1, values_only=True), start=2):
-                    if row[0] == ingestion_id:
-                        lines_to_delete.append(idx)
-                
-                for idx in reversed(lines_to_delete):
-                    lines.delete_rows(idx)
-                    
-                self._save(workbook)
-                return True
-                
-            return False
+        return self.delete_records([ingestion_id]) > 0
 
     @staticmethod
     def _append_row(sheet, columns: Iterable[Column], source: dict) -> None:
