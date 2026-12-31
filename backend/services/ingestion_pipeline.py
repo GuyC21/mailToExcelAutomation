@@ -189,7 +189,7 @@ async def ingest_email(
     email = InboundEmail(
         source_format=payload.source_format, message_id=payload.message_id, sender=payload.sender,
         recipients=payload.recipients, subject=payload.subject, sent_at=payload.sent_at,
-        body_text=payload.body_text, headers=payload.headers,
+        body_text=payload.body_text, headers=payload.headers, created_by_id=user_id,
     )
     db.add(email)
     await db.commit()

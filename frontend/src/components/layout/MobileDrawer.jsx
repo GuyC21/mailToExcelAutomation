@@ -4,43 +4,35 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import BYOKStatusBadge from '../byok/BYOKStatusBadge';
+import MobileDrawerAccountFooter from './MobileDrawerAccountFooter';
 import { ADMIN_NAV_ITEM, MENU_ANIMATION_SPEED_MS, PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS } from './navConfig';
 
 const linkClass = ({ isActive }) =>
   `flex items-center justify-between px-4 py-3 rounded-xl text-sm transition-all duration-150 min-h-[44px] ${
-    isActive
-      ? 'bg-blue-100 text-blue-900 font-bold border-r-4 border-blue-600'
-      : 'font-medium text-gray-700 hover:bg-gray-100 hover:text-blue-900'
+    isActive ? 'bg-blue-100 text-blue-900 font-bold border-r-4 border-blue-600' : 'font-medium text-gray-700 hover:bg-gray-100 hover:text-blue-900'
   }`;
+
+const getRoleBadgeClasses = (isAdmin, isDemo) =>
+  isAdmin
+    ? 'bg-purple-100 text-purple-700 border border-purple-200'
+    : isDemo
+      ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+      : 'bg-blue-100 text-blue-700 border border-blue-200';
 
 /**
  * Full-width categorized navigation drawer for mobile and tablet viewports.
  * @component
  * @param {{
- *   isOpen: boolean,
- *   isAuthenticated: boolean,
- *   isAdmin: boolean,
- *   isDemo?: boolean,
- *   userInitial: string,
- *   displayName: string,
- *   email?: string,
- *   roleLabel: string,
- *   onClose: () => void,
- *   onLogout: () => void,
+ *   isOpen: boolean, isAuthenticated: boolean, isAdmin: boolean,
+ *   isDemo?: boolean, isApproved?: boolean, userInitial: string,
+ *   displayName: string, email?: string, roleLabel: string,
+ *   onClose: () => void, onLogout: () => void,
  * }} props
  * @returns {JSX.Element}
  */
 export default function MobileDrawer({
-  isOpen,
-  isAuthenticated,
-  isAdmin,
-  isDemo = false,
-  userInitial,
-  displayName,
-  email,
-  roleLabel,
-  onClose,
-  onLogout,
+  isOpen, isAuthenticated, isAdmin, isDemo = false, isApproved = true,
+  userInitial, displayName, email, roleLabel, onClose, onLogout,
 }) {
   return (
     <>
@@ -72,13 +64,7 @@ export default function MobileDrawer({
                   <span className="text-xs text-gray-500 truncate max-w-[55vw]">{email}</span>
                 </div>
               </div>
-              <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full flex-shrink-0 ${
-                isAdmin
-                  ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                  : isDemo
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                    : 'bg-blue-100 text-blue-700 border border-blue-200'
-              }`}>
+              <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full flex-shrink-0 ${getRoleBadgeClasses(isAdmin, isDemo)}`}>
                 {roleLabel}
               </span>
             </div>
@@ -139,15 +125,11 @@ export default function MobileDrawer({
         </div>
 
         {isAuthenticated && (
-          <div className="p-4 sm:p-5 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-full py-3 px-4 rounded-xl text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition text-center min-h-[44px]"
-            >
-              התנתק מהמערכת
-            </button>
-          </div>
+          <MobileDrawerAccountFooter
+            isApproved={isApproved}
+            onClose={onClose}
+            onLogout={onLogout}
+          />
         )}
       </div>
     </>

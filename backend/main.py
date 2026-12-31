@@ -16,6 +16,7 @@ import models.regression  # noqa: F401 (registers RegressionRun for Run History)
 import models.user  # noqa: F401 (registers UserProfile with Base.metadata)
 from api.dependencies.auth import require_approved_user
 from api.routes import (
+    account,
     auth,
     dashboard,
     documents,
@@ -60,6 +61,10 @@ def _sync_audit_schema(sync_conn) -> None:
             sync_conn.execute(text("ALTER TABLE document_ingestions ADD COLUMN updated_by_id VARCHAR(36);"))
         if "created_by_id" not in existing_cols:
             sync_conn.execute(text("ALTER TABLE document_ingestions ADD COLUMN created_by_id VARCHAR(36);"))
+    if "inbound_emails" in inspector.get_table_names():
+        email_cols = {col["name"] for col in inspector.get_columns("inbound_emails")}
+        if "created_by_id" not in email_cols:
+            sync_conn.execute(text("ALTER TABLE inbound_emails ADD COLUMN created_by_id VARCHAR(36);"))
 
 
 async def _run_deferred_cloud_warmup() -> None:
@@ -157,6 +162,7 @@ app.add_middleware(
 
 # Authentication & Admin routes (profile sync, status inspection, admin user approvals)
 app.include_router(auth.router, prefix="/api", tags=["Auth & Admin"])
+app.include_router(account.router, prefix="/api/account", tags=["Account Settings"])
 
 # Protected Backoffice routes - strictly gated by require_approved_user (JWT Bearer token)
 _backoffice = [Depends(require_approved_user)]

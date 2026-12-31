@@ -27,6 +27,7 @@ import DashboardPage from './pages/DashboardPage';
 import RegressionPage from './pages/RegressionPage';
 import LabelingPage from './pages/LabelingPage';
 import ReviewPage from './pages/ReviewPage';
+import SettingsPage from './pages/SettingsPage';
 
 /**
  * App Component
@@ -97,6 +98,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <LabelingPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
                 </ProtectedRoute>
               }
             />

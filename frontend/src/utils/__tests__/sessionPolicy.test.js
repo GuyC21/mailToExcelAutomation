@@ -119,6 +119,7 @@ test('legacy localStorage session >12h old expires cleanly and sleeping tab cann
   assert.equal(localStore.getItem(TOKEN_KEY), null);
   assert.equal(ctrl.consumeLogoutReason(), getLogoutReasonMessage('max_age'));
   assert.equal(ctrl.consumeLogoutReason(), '');
+  assert.match(getLogoutReasonMessage('account_deleted'), /נמחקו לצמיתות/);
 
   // Active session that went idle overnight must not overwrite lastActivityAt on touch
   ctrl.setPersistenceMode('session');

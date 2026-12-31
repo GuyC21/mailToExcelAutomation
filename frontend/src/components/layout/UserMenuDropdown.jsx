@@ -2,10 +2,11 @@
  * Desktop User Avatar Button & Profile Popover Menu.
  */
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import { ChevronDown, Settings } from 'lucide-react';
 
 /**
- * Renders the desktop authenticated user dropdown and sign-out control.
+ * Renders the desktop authenticated user dropdown, settings link, and sign-out control.
  * @component
  * @param {{
  *   userInitial: string,
@@ -14,9 +15,11 @@ import { ChevronDown } from 'lucide-react';
  *   roleLabel: string,
  *   isAdmin: boolean,
  *   isDemo?: boolean,
+ *   isApproved?: boolean,
  *   isOpen: boolean,
  *   onToggle: (e: React.MouseEvent) => void,
  *   dropdownRef: React.RefObject<HTMLDivElement>,
+ *   onNavigate?: () => void,
  *   onLogout: () => void,
  * }} props
  * @returns {JSX.Element}
@@ -28,9 +31,11 @@ export default function UserMenuDropdown({
   roleLabel,
   isAdmin,
   isDemo = false,
+  isApproved = true,
   isOpen,
   onToggle,
   dropdownRef,
+  onNavigate,
   onLogout,
 }) {
   return (
@@ -79,6 +84,25 @@ export default function UserMenuDropdown({
               </span>
             </div>
           </div>
+
+          {isApproved && (
+            <div className="p-1.5 border-b border-gray-100">
+              <NavLink
+                to="/settings"
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `w-full flex items-center gap-2 text-right px-3 py-2 text-xs font-semibold rounded-lg transition ${
+                    isActive
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-blue-700'
+                  }`
+                }
+              >
+                <Settings className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                <span>הגדרות</span>
+              </NavLink>
+            </div>
+          )}
 
           <div className="p-1.5">
             <button

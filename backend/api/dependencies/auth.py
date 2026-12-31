@@ -20,6 +20,7 @@ from database import get_db
 from models.user import UserProfile, UserRole, UserStatus
 import repositories.user_repository as user_repo
 from services.auth.demo_service import is_demo_user
+from services.auth.token_revocation import is_subject_revoked, is_token_revoked
 
 logger = logging.getLogger("billingstream.auth")
 
@@ -73,6 +74,13 @@ async def get_current_user(
     raw_token: Optional[str] = None
     if isinstance(authorization, str) and authorization.lower().startswith("bearer "):
         raw_token = authorization[7:].strip()
+
+    if raw_token and is_token_revoked(raw_token):
+        raise HTTPException(
+            status_code=401,
+            detail="פג תוקף החיבור למערכת, נא להתחבר מחדש",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     secret = (settings.supabase_jwt_secret or "").strip()
     supabase_url = (settings.supabase_url or "").strip().rstrip("/")
@@ -181,6 +189,12 @@ async def get_current_user(
     email = (payload.get("email") or "").strip().lower()
     if not user_id:
         raise HTTPException(status_code=401, detail="מבנה טוקן לא תקין (חסר מזהה משתמש)")
+    if is_subject_revoked(str(user_id)):
+        raise HTTPException(
+            status_code=401,
+            detail="פג תוקף החיבור למערכת, נא להתחבר מחדש",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     # 4. Resolve or initialize local user profile + Auto-promote Initial Admin
     admin_email = (settings.initial_admin_email or "").strip().lower()
